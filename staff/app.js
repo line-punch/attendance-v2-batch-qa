@@ -132,26 +132,34 @@ let clockType=pendingWrite&&pendingWrite.type||"上班";
 // Insert inside the employee app's existing closure, where post and verifiedToken are defined.
 const hrPanel = $("pageHr"), hrStatus = $("hrQueryStatus"), hrResult = $("hrQueryResult");
 const hrLoad = $("hrQueryLoad");
-let hrGeneration = 0;
+const hrRefresh = $("hrQueryRefresh");
+const hrMaxAge = 60000;
+let hrGeneration = 0, hrSession = null, hrDisplayed = null;
 function hrClear() {
   hrGeneration++;
+  hrSession = null;
+  hrDisplayed = null;
   hrLoad.disabled = false;
+  hrRefresh.hidden = true;
+  hrRefresh.disabled = false;
   hrResult.replaceChildren();
   hrStatus.textContent = "";
 }
 new MutationObserver(() => {if (hrPanel.hidden) hrClear();}).observe(hrPanel, {attributes:true, attributeFilter:["hidden"]});
 window.addEventListener("pagehide", hrClear);
-async function hrRequest(month) {
-  if (hrLoad.disabled) return;
-  const id = ++hrGeneration;
-  const oldFrame = hrResult.querySelector("iframe");
-  if (oldFrame) oldFrame.remove();
-  hrLoad.disabled = true;
-  hrResult.querySelectorAll("select").forEach(b => b.disabled = true);
-  hrStatus.textContent = "正在讀取本人資料…";
-  try {
-    const reply = await post(validatedEndpoint($("endpoint").value), "MY_HR_QUERY", verifiedToken(), month ? {month} : {});
-    if (id !== hrGeneration || hrPanel.hidden) return;
+document.addEventListener("visibilitychange", () => {if (document.hidden) hrClear();});
+function hrSessionFor(token) {
+  if (!hrSession || hrSession.token !== token || Date.now() >= hrSession.until) {
+    hrClear();
+    hrSession = {token, until:Date.now() + hrMaxAge, queries:new Map()};
+  }
+  return hrSession;
+}
+function hrFetch(session, month) {
+  const key = month || "";
+  if (session.queries.has(key)) return session.queries.get(key);
+  const reading = (async () => {
+    const reply = await post(validatedEndpoint($("endpoint").value), "MY_HR_QUERY", session.token, month ? {month} : {});
     if (!reply.ok || !reply.result || !reply.result.ok) {
       const messages = {HR_NOT_READY:"等候人資上傳薪資查詢檔。",HR_NO_SLIP:"這個月還沒有你的薪資單。",
         HR_NO_PROFILE:"查無本人的人資資料，請聯絡人資。",HR_LOGIN:"請使用已綁定的在職員工 LINE 帳號。"};
@@ -159,18 +167,58 @@ async function hrRequest(month) {
     }
     const data = reply.result;
     if (month && (data.month !== month || typeof data.html !== "string")) throw Error("薪資單月份無法核對。");
-    if (!month) {
+    if (!month && (!data.profile || !Array.isArray(data.months))) throw Error("無法讀取薪資月份。");
+    if (!month && data.month && data.html) session.queries.set(data.month, Promise.resolve({ok:true, month:data.month, html:data.html}));
+    return data;
+  })();
+  session.queries.set(key, reading);
+  reading.catch(() => session.queries.delete(key));
+  return reading;
+}
+function hrPrepare() {
+  if (hrPanel.hidden || document.hidden) return;
+  try {hrFetch(hrSessionFor(verifiedToken())).catch(() => {});} catch (_) {}
+}
+async function hrRequest(month, force = false) {
+  if (hrLoad.disabled || document.hidden || hrPanel.hidden) return;
+  let id = hrGeneration;
+  try {
+    const token = verifiedToken();
+    const sameIdentity = hrSession && hrSession.token === token;
+    if (force) hrClear();
+    const session = hrSessionFor(token);
+    // The month picker belongs to the last authenticated overview.
+    // After expiry or a new identity, rebuild it from the current overview.
+    if (!sameIdentity) month = undefined;
+    id = ++hrGeneration;
+    hrLoad.disabled = true;
+    hrRefresh.disabled = true;
+    hrResult.querySelectorAll("select").forEach(b => b.disabled = true);
+    hrStatus.textContent = "正在讀取本人資料…";
+    const overview = (!month || !hrDisplayed) ? await hrFetch(session) : null;
+    if (id !== hrGeneration) return;
+    if (overview && !overview.months.includes(month)) month = undefined;
+    const data = month ? await hrFetch(session, month) : overview;
+    if (id !== hrGeneration || document.hidden || hrPanel.hidden) return;
+    if (verifiedToken() !== token) {hrClear(); return;}
+    if (hrDisplayed && hrDisplayed === data) {
+      hrStatus.textContent = data.month ? "" : "目前沒有你的封存薪資單。";
+      return;
+    }
+    const oldFrame = hrResult.querySelector("iframe");
+    if (oldFrame) oldFrame.remove();
+    if (overview) {
       hrResult.replaceChildren();
-      const p = data.profile, box = document.createElement("dl");
+      const p = overview.profile, box = document.createElement("dl");
       for (const [key, label] of [["id","員工編號"],["name","姓名"],["company","公司"],["title","職稱"],["hireDate","到職日"]]) {
         const term = document.createElement("dt"), value = document.createElement("dd");
         term.textContent = label; value.textContent = p[key] || "—"; box.append(term, value);
       }
       hrResult.append(box);
-      if (data.months.length) {
+      if (overview.months.length) {
         const label = document.createElement("label"), select = document.createElement("select");
         label.textContent = "薪資月份 ";
-        for (const m of data.months) {
+        for (const m of overview.months) {
           const option = document.createElement("option");
           option.value=m; option.textContent=(Number(m.slice(0,4))-1911)+" 年 "+Number(m.slice(5))+" 月";
           select.append(option);
@@ -196,19 +244,23 @@ async function hrRequest(month) {
       frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'">' + fragment.innerHTML;
       hrResult.append(frame);
     }
+    hrDisplayed = data;
+    hrRefresh.hidden = false;
     if (hrStatus.textContent === "正在讀取本人資料…") hrStatus.textContent = "";
   } catch (error) {
     if (id !== hrGeneration) return;
-    hrResult.replaceChildren();
+    hrClear();
     hrStatus.textContent = String(error.message || "讀取失敗，請重新登入後再試。");
   } finally {
     if (id === hrGeneration) {
+      hrRefresh.disabled = false;
       hrLoad.disabled = false;
       hrResult.querySelectorAll("select").forEach(b => b.disabled = false);
     }
   }
 }
 hrLoad.addEventListener("click", () => hrRequest());
+hrRefresh.addEventListener("click", () => hrRequest(undefined, true));
 
 const pages=["Clock","Leave","Missing","Hr"];
 for(const page of pages){
@@ -781,6 +833,7 @@ async function init(){
   $("identity").textContent=loggedIn?"已登入 LINE 帳號；仍需伺服器核對 員工綁定":
    "請按登入，完成 LINE 登入";
   prepareReviewEntry();
+  if(loggedIn && !hrPanel.hidden) hrPrepare();
   if(loggedIn&&!$("pageClock").hidden)await loadStaffShiftPolicy();
   if(new URL(window.location.href).searchParams.get("review")==="1"){$("reviewPanel").open=true;$("hrPending").hidden=false;if(loggedIn)await execute("HR_PENDING");}else if(!reviewEntry){const pageArg=new URL(window.location.href).searchParams.get("page")||"clock";const target={clock:"Clock",leave:"Leave",miss:"Missing",missing:"Missing",query:"Hr",hr:"Hr"}[pageArg]||"Clock";for(const name of pages){$("page"+name).hidden=name!==target;$("nav"+name).setAttribute("aria-pressed",String(name===target));}}
  }catch(e){staffShiftPolicy=null;$("identity").textContent=String(e.message||e);status(String(e.message||e),"error")}
