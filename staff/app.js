@@ -129,6 +129,87 @@ try{
 let unknownWrite=!!pendingWrite;
 let missingClockConfirmation=null;
 let clockType=pendingWrite&&pendingWrite.type||"上班";
+// Insert inside the employee app's existing closure, where post and verifiedToken are defined.
+const hrPanel = $("pageHr"), hrStatus = $("hrQueryStatus"), hrResult = $("hrQueryResult");
+const hrLoad = $("hrQueryLoad");
+let hrGeneration = 0;
+function hrClear() {
+  hrGeneration++;
+  hrLoad.disabled = false;
+  hrResult.replaceChildren();
+  hrStatus.textContent = "";
+}
+new MutationObserver(() => {if (hrPanel.hidden) hrClear();}).observe(hrPanel, {attributes:true, attributeFilter:["hidden"]});
+window.addEventListener("pagehide", hrClear);
+async function hrRequest(month) {
+  if (hrLoad.disabled) return;
+  const id = ++hrGeneration;
+  const oldFrame = hrResult.querySelector("iframe");
+  if (oldFrame) oldFrame.remove();
+  hrLoad.disabled = true;
+  hrResult.querySelectorAll("select").forEach(b => b.disabled = true);
+  hrStatus.textContent = "正在讀取本人資料…";
+  try {
+    const reply = await post(validatedEndpoint($("endpoint").value), "MY_HR_QUERY", verifiedToken(), month ? {month} : {});
+    if (id !== hrGeneration || hrPanel.hidden) return;
+    if (!reply.ok || !reply.result || !reply.result.ok) {
+      const messages = {HR_NOT_READY:"等候人資上傳薪資查詢檔。",HR_NO_SLIP:"這個月還沒有你的薪資單。",
+        HR_NO_PROFILE:"查無本人的人資資料，請聯絡人資。",HR_LOGIN:"請使用已綁定的在職員工 LINE 帳號。"};
+      throw Error(messages[reply.reason] || "讀取失敗，請稍後重試或聯絡人資。");
+    }
+    const data = reply.result;
+    if (month && (data.month !== month || typeof data.html !== "string")) throw Error("薪資單月份無法核對。");
+    if (!month) {
+      hrResult.replaceChildren();
+      const p = data.profile, box = document.createElement("dl");
+      for (const [key, label] of [["id","員工編號"],["name","姓名"],["company","公司"],["title","職稱"],["hireDate","到職日"]]) {
+        const term = document.createElement("dt"), value = document.createElement("dd");
+        term.textContent = label; value.textContent = p[key] || "—"; box.append(term, value);
+      }
+      hrResult.append(box);
+      if (data.months.length) {
+        const label = document.createElement("label"), select = document.createElement("select");
+        label.textContent = "薪資月份 ";
+        for (const m of data.months) {
+          const option = document.createElement("option");
+          option.value=m; option.textContent=(Number(m.slice(0,4))-1911)+" 年 "+Number(m.slice(5))+" 月";
+          select.append(option);
+        }
+        select.value=data.month;
+        select.addEventListener("change", () => hrRequest(select.value));
+        label.append(select); hrResult.append(label);
+      } else hrStatus.textContent = "目前沒有你的封存薪資單。";
+    }
+    if (data.html) {
+      const frame = document.createElement("iframe");
+      frame.title = data.month + " 個人薪資單";
+      frame.setAttribute("sandbox", "");
+      frame.referrerPolicy = "no-referrer";
+      frame.style.cssText = "width:100%;height:70vh;border:0";
+      const fragment = document.createElement("template");
+      fragment.innerHTML = data.html;
+      const allowed = new Set("ARTICLE DIV SECTION TABLE COLGROUP COL THEAD TBODY TFOOT TR TH TD SPAN B STRONG P BR STYLE".split(" "));
+      for (const node of fragment.content.querySelectorAll("*")) {
+        if (!allowed.has(node.tagName)) {node.remove(); continue;}
+        for (const attr of [...node.attributes]) if (!["style","class","colspan","rowspan","scope"].includes(attr.name)) node.removeAttribute(attr.name);
+      }
+      frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'">' + fragment.innerHTML;
+      hrResult.append(frame);
+    }
+    if (hrStatus.textContent === "正在讀取本人資料…") hrStatus.textContent = "";
+  } catch (error) {
+    if (id !== hrGeneration) return;
+    hrResult.replaceChildren();
+    hrStatus.textContent = String(error.message || "讀取失敗，請重新登入後再試。");
+  } finally {
+    if (id === hrGeneration) {
+      hrLoad.disabled = false;
+      hrResult.querySelectorAll("select").forEach(b => b.disabled = false);
+    }
+  }
+}
+hrLoad.addEventListener("click", () => hrRequest());
+
 const pages=["Clock","Leave","Missing","Hr"];
 for(const page of pages){
  onAction("nav"+page,async()=>{
@@ -677,7 +758,7 @@ function selectStaffPage(){
  const review=params.get("review")==="1"||params.has("qaReviewId");
  const target={clock:"Clock",leave:"Leave",miss:"Missing",missing:"Missing",query:"Hr",hr:"Hr"}[params.get("page")||"clock"]||"Clock";
  for(const name of pages)$("page"+name).hidden=review||name!==target;
- const label=review?"主管審核":{Clock:"上下班打卡",Leave:"請假",Missing:"補打卡",Hr:"人資查詢（建置中）"}[target];
+ const label=review?"主管審核":{Clock:"上下班打卡",Leave:"請假",Missing:"補打卡",Hr:"人資查詢"}[target];
  document.title="YC/YT員工系統｜"+label;
  document.querySelector(".loginPanel h1").textContent="YC/YT員工系統｜"+label;
 }
@@ -774,3 +855,4 @@ selectStaffPage();
 applyStaffClockButtons();
 init();
 })();
+

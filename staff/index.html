@@ -73,7 +73,7 @@ button[data-state=busy]{opacity:1!important;transform:translateY(3px);background
 <button id="navClock" type="button" aria-pressed="true">上下班打卡</button>
 <button id="navLeave" type="button" aria-pressed="false">請假</button>
 <button id="navMissing" type="button" aria-pressed="false">補打卡</button>
-<button id="navHr" type="button" aria-pressed="false">人資查詢（建置中）</button>
+<button id="navHr" type="button" aria-pressed="false">人資查詢</button>
 </nav>
 <details class="panel"><summary>申請編號與原單核對</summary><label>申請編號（結果不明時保留原編號查詢）<input id="requestId" autocomplete="off" spellcheck="false"></label>
 <button id="newId" type="button">新增申請</button></details>
@@ -120,8 +120,8 @@ button[data-state=busy]{opacity:1!important;transform:translateY(3px);background
 <p class="small">補打卡核准後仍只列在這裡，不回填正常打卡時間。</p>
 <div id="missingHistory" role="region" aria-label="當月補打卡紀錄">尚未查詢</div></div>
 </section>
-<section class="panel" id="pageHr" hidden><h2>人資查詢（建置中）</h2>
-<p>日後可查詢人資結算後匯入的本人資料，目前尚未開放。</p></section>
+<section class="panel" id="pageHr" hidden><h2>人資查詢</h2>
+<button id="hrQueryLoad" type="button">查看我的資料</button><p id="hrQueryStatus" role="status"></p><div id="hrQueryResult"></div></section>
 <details class="panel" id="reviewPanel"><summary id="reviewTitle">主管審核</summary>
 <p id="reviewHint" role="status"></p><div id="staffPending" role="region" aria-label="我的待審核清單"></div>
 
@@ -141,5 +141,6 @@ button[data-state=busy]{opacity:1!important;transform:translateY(3px);background
 <script src="./config.js?v=20261109simple1"></script>
 <script src="./review-entry.js?v=20261109simple1"></script>
 <script src="./maintenance.js?v=20261119authrefresh1"></script>
-<script src="./app.js?v=20261126lateleave1"></script></body></html>
+<script src="./app.js?v=20261203hrquery6"></script></body></html>
+
 
