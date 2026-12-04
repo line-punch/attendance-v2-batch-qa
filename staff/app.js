@@ -144,7 +144,7 @@ function hrClear() {
   hrPlaceholder("登入後可選擇月份");
   hrRefresh.hidden = true;
   hrRefresh.disabled = false;
-  hrResult.replaceChildren();
+  hrRemoveSlip();
   hrStatus.textContent = "";
 }
 async function hrRead(token, month) {
@@ -158,24 +158,121 @@ async function hrRead(token, month) {
   if (typeof data.html !== "string" || (month ? data.month !== month : !Array.isArray(data.months))) throw Error("薪資單月份無法核對。");
   return data;
 }
-function hrShowSlip(month, html) {
+let hrSlipObserver;
+function hrRemoveSlip() {
+  if (hrSlipObserver) hrSlipObserver.disconnect();
+  hrSlipObserver = null;
+  for (const id of ["hrZoomIn","hrZoomOut","hrZoomFit"]) $(id).onclick = null;
   hrResult.replaceChildren();
+  document.body.classList.remove("hr-slip-open");
+  $("hrZoomControls").hidden = true;
+}
+
+function hrShowSlip(month, html) {
+  hrRemoveSlip();
   if (!html) return;
-  const frame = document.createElement("iframe");
-  frame.title = month + " 個人薪資單";
-  frame.setAttribute("sandbox", "");
-  frame.referrerPolicy = "no-referrer";
-  frame.style.cssText = "width:100%;height:70vh;border:0";
   const fragment = document.createElement("template");
   fragment.innerHTML = html;
   const allowed = new Set("ARTICLE DIV SECTION TABLE COLGROUP COL THEAD TBODY TFOOT TR TH TD SPAN B STRONG P BR STYLE".split(" "));
   for (const node of fragment.content.querySelectorAll("*")) {
-    if (!allowed.has(node.tagName)) {node.remove(); continue;}
+    if (node.namespaceURI !== "http://www.w3.org/1999/xhtml" || !allowed.has(node.tagName)) { node.remove(); continue; }
     for (const attr of [...node.attributes]) if (!["style","class","colspan","rowspan","scope"].includes(attr.name)) node.removeAttribute(attr.name);
   }
-  frame.srcdoc = '<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'">' + fragment.innerHTML;
-  hrResult.append(frame);
+
+  const stage = document.createElement("div");
+  stage.className = "hr-paper-stage";
+  const frame = document.createElement("iframe");
+  frame.title = month + " 個人薪資單";
+  // The parent measures the printed sheet. Scripts and navigation remain sandboxed.
+  frame.setAttribute("sandbox", "allow-same-origin");
+  frame.referrerPolicy = "no-referrer";
+  let width = 0, height = 0, fit = 0, zoom = 1, x = 0, y = 0;
+  const pointers = new Map();
+  const maxZoom = 10;
+  function draw() {
+    if (!fit) return;
+    const scale = fit * zoom;
+    function within(offset, area, sheet) {
+      return sheet <= area ? (area - sheet) / 2 : Math.max(area - sheet, Math.min(0, offset));
+    }
+    x = within(x, stage.clientWidth, width * scale);
+    y = within(y, stage.clientHeight, height * scale);
+    frame.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
+    $("hrZoomOut").disabled = zoom <= 1;
+    $("hrZoomIn").disabled = zoom >= maxZoom;
+  }
+  function scaleAt(value, from, to) {
+    const next = Math.min(maxZoom, Math.max(1, value));
+    const ratio = next / zoom;
+    x = to.x - (from.x - x) * ratio;
+    y = to.y - (from.y - y) * ratio;
+    zoom = next;
+    draw();
+  }
+  function refit() {
+    if (!width || !height || !stage.clientWidth || !stage.clientHeight) return;
+    fit = Math.min(stage.clientWidth / width, stage.clientHeight / height, 1);
+    zoom = 1;
+    draw();
+  }
+  function middle(a, b) { return {x:(a.x+b.x)/2, y:(a.y+b.y)/2}; }
+  function distance(a, b) { return Math.hypot(a.x-b.x, a.y-b.y); }
+  function position(event) {
+    const bounds = stage.getBoundingClientRect();
+    return {x:event.clientX-bounds.left, y:event.clientY-bounds.top};
+  }
+  stage.onpointerdown = event => {
+    if (event.button !== 0 || !fit || pointers.size >= 2) return;
+    pointers.set(event.pointerId, position(event));
+    stage.setPointerCapture(event.pointerId);
+  };
+  stage.onpointermove = event => {
+    if (!pointers.has(event.pointerId)) return;
+    const previous = [...pointers.values()];
+    pointers.set(event.pointerId, position(event));
+    const current = [...pointers.values()];
+    if (current.length === 1) {
+      scaleAt(zoom, previous[0], current[0]);
+    } else {
+      const before = distance(...previous);
+      if (before > 0) scaleAt(zoom * distance(...current) / before, middle(...previous), middle(...current));
+    }
+  };
+  stage.onpointerup = stage.onpointercancel = stage.onlostpointercapture = e => pointers.delete(e.pointerId);
+  const step = factor => {
+    const center = {x:stage.clientWidth/2, y:stage.clientHeight/2};
+    scaleAt(zoom * factor, center, center);
+  };
+  $("hrZoomIn").onclick = () => step(1.5);
+  $("hrZoomOut").onclick = () => step(1/1.5);
+  $("hrZoomFit").onclick = refit;
+
+  frame.addEventListener("load", () => {
+    if (!stage.isConnected) return;
+    const sheet = frame.contentDocument && frame.contentDocument.getElementById("hrPaper");
+    if (!sheet) return;
+    function measure() {
+      if (!stage.isConnected) return;
+      width = Math.max(1, Math.ceil(sheet.scrollWidth), Math.ceil(sheet.getBoundingClientRect().width));
+      height = Math.max(1, Math.ceil(sheet.scrollHeight), Math.ceil(sheet.getBoundingClientRect().height));
+      frame.style.width = width + "px";
+      frame.style.height = height + "px";
+      refit();
+      frame.style.visibility = "visible";
+    }
+    hrSlipObserver = new ResizeObserver(measure);
+    hrSlipObserver.observe(stage);
+    hrSlipObserver.observe(sheet);
+    measure();
+  }, {once:true});
+  const baseStyle = 'html,body{border:0;margin:0;padding:0;overflow:hidden;-webkit-text-size-adjust:100%;text-size-adjust:100%}#hrPaper{display:flow-root;width:max-content;min-width:1px;background:white}.original-slip-scroll{overflow:visible}.original-slip{border-collapse:collapse;table-layout:fixed}.original-slip td{padding:3px 4px}.original-slip .slip-note{white-space:normal}';
+  frame.srcdoc = '<!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; form-action \'none\'; base-uri \'none\'"><style>' + baseStyle + '</style><body><div id="hrPaper">' + fragment.innerHTML + '</div></body></html>';
+  stage.append(frame);
+  hrResult.append(stage);
+  $("hrZoomControls").hidden = false;
+  document.body.classList.add("hr-slip-open");
 }
+
 async function hrOpen(requestedMonth = "", force = false) {
   if (hrPanel.hidden || document.hidden) return;
   let current = hrEpoch;
@@ -218,7 +315,7 @@ async function hrOpen(requestedMonth = "", force = false) {
     const month = session.months.includes(requestedMonth) ? requestedMonth : session.months[0];
     hrMonths.value = month;
     if (!session.slips.has(month)) {
-      hrResult.replaceChildren();
+      hrRemoveSlip();
       hrStatus.textContent = "正在讀取所選月份的薪資單…";
       const data = await hrRead(token, month);
       if (!stillCurrent()) return;
