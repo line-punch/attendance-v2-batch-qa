@@ -91,9 +91,13 @@ const writeButtons=new Set([...clockButtons,"submitLeave","submitMissing","hrApp
 let confirmedForms={};
 try{confirmedForms=JSON.parse(sessionStorage.getItem("yc_staff_v2_confirmed_forms")||"{}")||{};}catch(_){}
 const formConfig={LEAVE_REQUEST:["submitLeave","leaveReceipt","leaveFields"],MISSING_REQUEST:["submitMissing","missingReceipt","missingFields"]};
+const staffDraftTouched={LEAVE_REQUEST:false,MISSING_REQUEST:false};
+for(const [op,ids] of Object.entries({LEAVE_REQUEST:["start","end","leaveType","unit","fromTime","toTime","reason"],MISSING_REQUEST:["missingDate","missingTime","missingType","missingReason"]})){
+ for(const id of ids)for(const event of ["input","change"])$(id).addEventListener(event,()=>{staffDraftTouched[op]=true;});
+}
 function confirmForm(op,id){
  if(!formConfig[op]||!/^[A-Za-z0-9_-]{12,80}$/.test(String(id||"")))return;
- confirmedForms[op]=id;
+ confirmedForms[op]=id;staffDraftTouched[op]=false;
  try{sessionStorage.setItem("yc_staff_v2_confirmed_forms",JSON.stringify(confirmedForms));}catch(_){}
  const [button,receipt,fields]=formConfig[op];
  $(fields).hidden=false;
@@ -109,9 +113,11 @@ function onAction(id,handler,blockReason){
  const button=$(id);
  button.addEventListener("click",async()=>{
   if(uiBusy||busy)return;
+  syncStaffDay();
   const reason=blockReason?.();
   if(reason){
    $("clockActionHint").textContent="「"+button.textContent+"」目前不能打卡。"+reason;
+   if(staffPolicyRefreshNeeded)void refreshStaffDay();
    if(!window.matchMedia("(prefers-reduced-motion: reduce)").matches)
     button.animate?.([{transform:"translateY(3px)"},{transform:"translateY(0)"}],{duration:160,easing:"ease-out"});
    return;
@@ -136,6 +142,7 @@ function onAction(id,handler,blockReason){
    buttons.forEach((b,i)=>{b.disabled=(!writeButtons.has(b.id)&&previous[i])||!!(b.dataset&&b.dataset.unavailable==="true")||
     (unknownWrite&&writeButtons.has(b.id));});
    applyStaffClockButtons();
+   if(staffPolicyRefreshNeeded)void refreshStaffDay();
   }
  });
 }
@@ -378,8 +385,9 @@ for(const page of pages){
    $("nav"+name).setAttribute("aria-pressed",String(name===page));
   }
   if(page!=="Hr"){
-   syncHistoryMonths();
-   // Month records load only when the employee opens the record panel.
+   syncStaffDay();syncHistoryMonths();
+   if(page==="Clock")await refreshStaffDay({forcePolicy:true,allowAction:true});
+   // History is loaded only when the employee explicitly opens the record panel.
   }
  });
 }
@@ -418,6 +426,8 @@ function staffReplyMessage(response,operation){
   LEAVE_HOURS_INVALID:'請檢查請假時段：指定時數只限單日，結束時間須晚於開始時間。',
   LEAVE_BACKDATE_EXPIRED:'已超過請假日後3天的補請期限，請交由管理者補登；本次未送出。',
   LEAVE_DATES_INVALID:'請檢查開始及結束日期，結束日期不可早於開始日期。',
+  CLOCK_DAY_CHANGED:'已跨日，請重新確認今天的打卡狀態與班別後再打卡；本次未寫入。',
+  MISSING_DATE_OUT_OF_RANGE:'補打卡只能申請今天或昨天；更早的日期請交由管理者補登。',
   MONTH_INVALID:'請選擇有效的查詢年月。',
   MONTH_OUT_OF_RANGE:'歷史紀錄僅提供當月及前2個月，請重新選擇月份。',
   CONFIG_OR_FORM:'系統設定或送出格式需核對，請聯絡管理者；本次未寫入。'
@@ -540,10 +550,14 @@ function requestBody(operation){
    unit:$("unit").value,fromTime:$("fromTime").value,
    toTime:$("toTime").value,reason:$("reason").value};
  }
- if(operation==="MISSING_REQUEST")
-  return {requestId:requestId(),date:$("missingDate").value,
-   time:$("missingTime").value,type:$("missingType").value,
-   reason:$("missingReason").value};
+ if(operation==="MISSING_REQUEST"){
+  updateMissingDateBounds();
+  const date=$("missingDate").value;
+  if(!validStaffDate(date)||date<$("missingDate").min||date>$("missingDate").max)
+   throw Error("補打卡只能申請今天或昨天；更早的日期請交由管理者補登。");
+  return {requestId:requestId(),date,time:$("missingTime").value,
+   type:$("missingType").value,reason:$("missingReason").value};
+ }
  if(operation==="LEAVE_STATUS"||operation==="MISSING_STATUS")
   return {requestId:pendingWrite&&((operation==="LEAVE_STATUS"&&pendingWrite.operation==="LEAVE_REQUEST")||(operation==="MISSING_STATUS"&&pendingWrite.operation==="MISSING_REQUEST"))?pendingWrite.requestId:requestId()};
  if(operation==="MY_LEAVES")return {month:selectedHistoryMonth("month")};
@@ -561,6 +575,14 @@ function requestBody(operation){
 }
 function localToday(){
  return new Intl.DateTimeFormat("sv-SE",{timeZone:"Asia/Taipei"}).format(new Date());
+}
+function validStaffDate(value){
+ return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&Number.isFinite(Date.parse(value+"T00:00:00Z"))&&new Date(value+"T00:00:00Z").toISOString().slice(0,10)===value;
+}
+function updateMissingDateBounds(){
+ const today=localToday();
+ $("missingDate").min=new Date(Date.parse(today+"T00:00:00Z")-86400000).toISOString().slice(0,10);
+ $("missingDate").max=today;
 }
 function obtainGPS(){
  return new Promise((resolve,reject)=>{
@@ -611,8 +633,22 @@ function renderHistory(operation,result){
  if(!result||!Array.isArray(result.requests)){
   target.textContent="回覆格式不正確，尚無法顯示紀錄。";return;
  }
- if(!result.requests.length){target.textContent="此月份沒有紀錄。";return;}
  const missing=operation==="MY_MISSING";
+ const month=result.month;
+ if(typeof month!=="string"||!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)){
+  target.textContent="回覆月份不正確，請重新查詢。";return;
+ }
+ const [year,number]=month.split("-").map(Number),first=month+"-01",last=new Date(Date.UTC(year,number,0)).toISOString().slice(0,10);
+ const seen=new Set();let rejected=0;
+ const rows=result.requests.filter(row=>{
+  if(!row||row.kind!==(missing?"MISSING":"LEAVE"))return false;
+  const within=missing?validStaffDate(row.date)&&row.date>=first&&row.date<=last:
+   validStaffDate(row.startDate)&&validStaffDate(row.endDate)&&row.startDate<=row.endDate&&row.startDate<=last&&row.endDate>=first;
+  if(!within){rejected++;return false;}
+  if(seen.has(row.requestId))return false;
+  seen.add(row.requestId);return true;
+ });
+ if(!rows.length){target.textContent=rejected?"回覆含不屬於所選月份的紀錄，已隱藏，請重新查詢。":"此月份沒有紀錄。";return;}
  const table=document.createElement("table");
  const head=document.createElement("tr");
  const titles=missing?["補卡日期","上班／下班","申請時間","送件日期","狀態","申請編號"]:
@@ -622,7 +658,7 @@ function renderHistory(operation,result){
  }
  table.appendChild(head);
  const states={PENDING:"待審核",APPROVED:"已核准",REJECTED:"已退回",VOIDED:"作廢"};
- for(const row of result.requests){
+ for(const row of rows){
   // A mixed-kind response must never show another workflow in this table.
   if(row.kind!==(missing?"MISSING":"LEAVE"))continue;
   const tr=document.createElement("tr");
@@ -636,6 +672,7 @@ function renderHistory(operation,result){
   table.appendChild(tr);
  }
  target.appendChild(table);
+ if(rejected){const hint=document.createElement("p");hint.textContent="部分紀錄不屬於所選月份，已隱藏，請重新查詢。";target.appendChild(hint);}
 }
 function post(url,op,idToken,args){
  return new Promise((resolve,reject)=>{
@@ -673,28 +710,65 @@ function post(url,op,idToken,args){
  });
 }
 
-let staffShiftPolicy=null;
-async function loadStaffShiftPolicy(){
- staffShiftPolicy=null;applyStaffClockButtons();
- const reply=await post(validatedEndpoint($("endpoint").value),"CLOCK_POLICY",verifiedToken(),{});
- const p=reply&&reply.ok&&reply.result;
- if(!p||p.ok!==true||p.readOnly!==true||typeof p.choiceRequired!=="boolean"||!/^\d{4}-\d{2}-\d{2}$/.test(p.date)||JSON.stringify(p.shifts)!==JSON.stringify(p.choiceRequired?["STANDARD","EARLY"]:["STANDARD"]))throw Error("班別規則尚未確認，請稍後重新登入；尚未送出打卡。");
- if(!Array.isArray(p.allowedClockTypes)||p.allowedClockTypes.some(type=>!punchButtons.some(([,kind])=>kind===type)))throw Error("暫時無法確認今日打卡順序，請查詢／重新整理紀錄。");
- staffShiftPolicy=p;applyStaffClockButtons();$("staffShiftBox").hidden=!p.choiceRequired||p.clockInRecorded||!p.allowedClockTypes.length;
- $("staffShift").disabled=unknownWrite;
- $("staffShiftSaved").textContent=p.choiceRequired&&p.clockInRecorded?"今日班別："+({EARLY:"早班 07:30～16:30",STANDARD:"正常班 08:30～17:30"}[p.todayShift]||"待核對，請聯絡人資"):"";
- return p;
+let staffShiftPolicy=null,staffPolicyLoad=null;
+let staffCalendarDay=localToday(),staffPolicyRefreshNeeded=false,staffLastResume=-Infinity;
+function syncStaffDay(){
+ const day=localToday();if(day===staffCalendarDay)return false;
+ staffCalendarDay=day;staffShiftPolicy=null;staffPolicyRefreshNeeded=true;
+ $("staffShift").value="";$("staffShiftSaved").textContent="";$("staffShiftBox").hidden=true;
+ syncHistoryMonths();
+ for(const view of ["clockHistoryTable","leaveHistory","missingHistory"])$(view).hidden=true;
+ if(!staffDraftTouched.LEAVE_REQUEST&&!confirmedForms.LEAVE_REQUEST&&pendingWrite?.operation!=="LEAVE_REQUEST")$("start").value=$("end").value=day;
+ if(!staffDraftTouched.MISSING_REQUEST&&!confirmedForms.MISSING_REQUEST&&pendingWrite?.operation!=="MISSING_REQUEST")$("missingDate").value=day;
+ updateMissingDateBounds();updateLeaveTimingHint();applyStaffClockButtons();
+ if(!busy&&!uiBusy&&!unknownWrite)status("已跨日，查詢月份已更新；已填寫的申請內容會保留，請確認日期。");
+ return true;
 }
+async function refreshStaffDay({forcePolicy=false,allowAction=false}={}){
+ syncStaffDay();
+ if(forcePolicy)staffPolicyRefreshNeeded=true;
+ if(!staffPolicyRefreshNeeded||document.hidden||$("pageClock").hidden||!loggedIn||busy||(uiBusy&&!allowAction)||unknownWrite)return;
+ try{await loadStaffShiftPolicy();}
+ catch(e){staffShiftPolicy=null;applyStaffClockButtons();if(!busy&&!uiBusy&&!unknownWrite)status(String(e.message||e),"error");}
+}
+function resumeStaffDay(){
+ if(document.hidden)return;
+ const changed=syncStaffDay();
+ if(!changed&&Date.now()-staffLastResume<1000)return;
+ staffLastResume=Date.now();void refreshStaffDay({forcePolicy:true});
+}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)resumeStaffDay();});
+window.addEventListener("pageshow",resumeStaffDay);
+window.addEventListener("focus",resumeStaffDay);
+setInterval(()=>{if(!document.hidden)void refreshStaffDay();},30000);
+function loadStaffShiftPolicy(){
+ if(staffPolicyLoad)return staffPolicyLoad;
+ staffShiftPolicy=null;applyStaffClockButtons();
+ staffPolicyLoad=(async()=>{
+  const reply=await post(validatedEndpoint($("endpoint").value),"CLOCK_POLICY",verifiedToken(),{});
+  const p=reply&&reply.ok&&reply.result;
+  if(!p||p.ok!==true||p.readOnly!==true||typeof p.choiceRequired!=="boolean"||!/^\d{4}-\d{2}-\d{2}$/.test(p.date)||JSON.stringify(p.shifts)!==JSON.stringify(p.choiceRequired?["STANDARD","EARLY"]:["STANDARD"]))throw Error("班別規則尚未確認，請稍後重新登入；尚未送出打卡。");
+  if(!Array.isArray(p.allowedClockTypes)||p.allowedClockTypes.some(type=>!punchButtons.some(([,kind])=>kind===type)))throw Error("暫時無法確認今日打卡順序，請查詢／重新整理紀錄。");
+  syncStaffDay();
+  if(p.date!==localToday()){staffPolicyRefreshNeeded=true;throw Error("日期已變更或裝置日期與系統不同，請確認自動日期設定並重新查詢；尚未送出打卡。");}
+  staffShiftPolicy=p;staffPolicyRefreshNeeded=false;applyStaffClockButtons();$("staffShiftBox").hidden=!p.choiceRequired||p.clockInRecorded||!p.allowedClockTypes.length;
+  $("staffShift").disabled=unknownWrite;
+  $("staffShiftSaved").textContent=p.choiceRequired&&p.clockInRecorded?"今日班別："+({EARLY:"早班 07:30～16:30",STANDARD:"正常班 08:30～17:30"}[p.todayShift]||"待核對，請聯絡人資"):"";
+  return p;
+ })().finally(()=>{staffPolicyLoad=null;});
+ return staffPolicyLoad;
+}
+
 async function staffShiftArgs(type){
  const p=staffShiftPolicy&&staffShiftPolicy.date===localToday()?staffShiftPolicy:await loadStaffShiftPolicy();
  if(!p.allowedClockTypes.includes(type))throw Error("此操作目前不可用，請依今日打卡順序操作。");
- if(!p.choiceRequired)return {};
+ if(!p.choiceRequired)return {expectedDate:p.date};
  if(type!=="上班"&&!(type==="下班"&&p.hasClockInRequest&&!p.clockInRecorded)){
   if(!["EARLY","STANDARD"].includes(p.todayShift))throw Error("上班班別尚未確認，請聯絡人資；尚未送出下班打卡。");
-  return {};
+  return {expectedDate:p.date};
  }
  if(!["EARLY","STANDARD"].includes($("staffShift").value))throw Error("請先選擇主管通知的今日班別，再打卡。");
- return {shiftCode:$("staffShift").value};
+ return {shiftCode:$("staffShift").value,expectedDate:p.date};
 }
 
 async function execute(op,{write=false,decision=null,missingAfter=undefined}={}){
@@ -702,6 +776,7 @@ async function execute(op,{write=false,decision=null,missingAfter=undefined}={})
  let writeStarted=false,reconcileClock=false,reconcileApplication=false;
  const clockTiming=op==="GPS_CLOCK"?{started:performance.now(),gpsMs:0,submitMs:0}:null;
  try{
+  syncStaffDay();
   if(!loggedIn||!liff.isLoggedIn())throw Error("請先登入 LINE");
   if(!$("confirmed").checked)throw Error("請確認使用員工服務 測試部署");
   if(write&&!$("writeConsent").checked)
@@ -729,6 +804,8 @@ async function execute(op,{write=false,decision=null,missingAfter=undefined}={})
    status("正在取得新的 GPS 定位，尚未送出打卡…","busy","打卡中…");
    const gpsStarted=performance.now();
    args={...args,...await obtainGPS()};
+   syncStaffDay();
+   if(args.expectedDate!==localToday())throw Error("定位期間已跨日，請重新確認今天的打卡狀態與班別後再打卡；本次未送出。");
    clockTiming.gpsMs=performance.now()-gpsStarted;
   }
   if(op==="HR_REVIEW"&&!/^[A-Za-z0-9_-]{12,80}$/.test(args.requestId))
@@ -751,6 +828,9 @@ async function execute(op,{write=false,decision=null,missingAfter=undefined}={})
    if(write&&(response.code==="UNKNOWN"||response.persisted===null))
     unknownWrite=true;
    else if(write&&response.persisted===false)rememberWrite(null);
+   if(op==="GPS_CLOCK"&&response.reason==="CLOCK_DAY_CHANGED"&&response.persisted===false){
+    staffShiftPolicy=null;staffPolicyRefreshNeeded=true;$("staffShift").value="";$("staffShiftSaved").textContent="";$("staffShiftBox").hidden=true;
+   }
    if(response.reason==='DUPLICATE_APPLICATION'&&formConfig[op]&&response.existingRequest){
     const existing=response.existingRequest;confirmForm(op,existing.requestId);rememberWrite(null);writeStarted=false;
     const state={PENDING:'待審核',APPROVED:'已核准'}[existing.status]||'已送出';
@@ -898,7 +978,7 @@ async function refreshStaffApplications(operation){
 }
 function resetStaffApplication(op,id){
  if(!["LEAVE_REQUEST","MISSING_REQUEST"].includes(op)||!/^[A-Za-z0-9_-]{12,80}$/.test(String(id||"")))return;
- delete confirmedForms[op];
+ delete confirmedForms[op];staffDraftTouched[op]=false;
  try{sessionStorage.setItem("yc_staff_v2_confirmed_forms",JSON.stringify(confirmedForms));}catch(_){}
  const [button,receipt,fields]=formConfig[op];
  $(fields).hidden=false;
@@ -1016,7 +1096,7 @@ for(const [id,type] of punchButtons){
 }
 onAction("confirmMissingClock",()=>{status('請先打中途返回；若誤按或漏打，請聯絡管理者更正。','error');});
 if(unknownWrite)document.querySelectorAll("button").forEach(b=>{if(writeButtons.has(b.id))b.disabled=true;});
-updateLeaveTimingHint();
+updateLeaveTimingHint();updateMissingDateBounds();
 prepareStaffRecords();
 selectStaffPage();
 applyStaffClockButtons();
