@@ -854,8 +854,20 @@ async function execute(op,{write=false,decision=null,missingAfter=undefined}={})
     "\n原申請編號："+(args.requestId||"無"),response.persisted===null?"unknown":"error");
    return;
   }
-  if(["MY_CLOCKS","MY_LEAVES","MY_MISSING"].includes(op)&&response.result?.month!==args.month)
-   throw Error("回覆月份與所選月份不同，請重新查詢；尚未顯示紀錄。");
+  if(["MY_CLOCKS","MY_LEAVES","MY_MISSING"].includes(op)){
+   // Calendar updates can change a disabled selector while this read is in flight.
+   // Recheck the live selection before rendering, without replaying any write.
+   syncStaffDay();
+   const months=syncHistoryMonths();
+   const [selector,view]={MY_CLOCKS:["clockMonth","clockHistoryTable"],MY_LEAVES:["month","leaveHistory"],MY_MISSING:["missingMonth","missingHistory"]}[op];
+   if(!months.includes(args.month)||$(selector).value!==args.month){
+    $(view).hidden=true;
+    status("查詢期間日期或月份已變更，舊回覆未顯示；請重新查詢所選月份。");
+    return {...response,historyDiscarded:true};
+   }
+   if(response.result?.month!==args.month)
+    throw Error("回覆月份與所選月份不同，請重新查詢；尚未顯示紀錄。");
+  }
   if(op==="HR_PENDING")renderStaffQueue(response.result);
   if(op==="MY_LEAVES"||op==="MY_MISSING")renderHistory(op,response.result);
   if(op==="MY_CLOCKS")renderClocks(response.result);
@@ -948,7 +960,7 @@ async function refreshStaffClocks(){
  if(previous){
   if(confirmed&&!pendingWrite){
    status("已確認剛才"+confirmed.type+"打卡成功："+confirmed.time+
-    (history&&history.ok===true?"，所選月份紀錄已更新。":"；所選月份紀錄暫未更新，請稍後重新整理，不要重打。"),"success");
+    (history&&history.ok===true&&!history.historyDiscarded?"，所選月份紀錄已更新。":"；所選月份紀錄暫未更新，請稍後重新整理，不要重打。"),"success");
   }else{
    status("剛才的打卡結果仍未確認，請稍後查詢／重新整理紀錄，暫時不要再打一次。","unknown");
   }
@@ -971,7 +983,7 @@ async function refreshStaffApplications(operation){
  const history=await execute(operation);
  if(previous){
   if(confirmed&&!pendingWrite)status("已確認剛才的"+label+"申請已送出"+
-   (history&&history.ok===true?"，所選月份紀錄已更新。":"；月份紀錄暫未更新，請稍後重新整理，不要重送。"),"success");
+   (history&&history.ok===true&&!history.historyDiscarded?"，所選月份紀錄已更新。":"；月份紀錄暫未更新，請稍後重新整理，不要重送。"),"success");
   else status("剛才的"+label+"申請結果仍未確認，請稍後重新整理月份紀錄，暫時不要重送。","unknown");
  }
  return history;
