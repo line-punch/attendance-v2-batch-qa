@@ -585,3 +585,51 @@ function doGet(event) {
     '});window.top.postMessage({kind:"NFC_READY",channel},origin);<\/script>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
+
+function nfcSmokeTestOwner() {
+  var active = Session.getActiveUser().getEmail();
+  if (!active || active !== Session.getEffectiveUser().getEmail()) throw Error('OWNER_REQUIRED');
+  var props = PropertiesService.getScriptProperties(), config = nfcConfig_();
+  var previous = props.getProperty('NFC_SMOKE_RESULT');
+  if (previous) {console.log(previous); return;}
+  var tag = config.tags.T01;
+  if (!tag || tag.uid !== '04DE5F1EACC040' || tag.metaKey !== '00000000000000000000000000000000' || tag.readKey !== '00000000000000000000000000000000') throw Error('OFFICIAL_SAMPLE_REQUIRED');
+  var run = Utilities.getUuid().replace(/-/g, ''), sequence = 0;
+  function sign(key, value) {
+    return NfcCrypto.hex(Utilities.computeHmacSha256Signature(Utilities.newBlob(value).getBytes(), NfcCrypto.bytes(key, 32))).toLowerCase();
+  }
+  var deviceId = 'SMOKE_DEVICE_' + run;
+  var deviceKey = sign(config.adminKey, 'test-device-' + run);
+  var code = sign(config.adminKey, 'test-enrollment-' + run);
+  function call(operation, args, admin, original) {
+    var request = {v: 1, deviceId: admin ? config.adminId : deviceId, requestId: original || 'SMOKE_' + run + '_' + (++sequence), operation: operation, args: args, issuedAt: Date.now()};
+    request.signature = sign(admin ? config.adminKey : deviceKey, NfcService.canonical(request));
+    return nfcCall(request);
+  }
+  var checks = [];
+  function requireOk(name, result) {
+    if (!result.ok) throw Error(name + ':' + result.code);
+    checks.push(name);
+    return result.result;
+  }
+  requireOk('issue-enrollment', call('ISSUE', {employeeId: 'TEST001', codeHash: nfcHash_(code)}, true));
+  requireOk('enroll-phone', call('ENROLL', {code: code, keyHex: deviceKey}));
+  try {
+    var profile = requireOk('independent-profile', call('PROFILE', {}));
+    var claim = requireOk('nxp-real-crypto', call('CLAIM', {tagId: 'T01', e: 'EF963FF7828658A599F3041510671E88', c: '94EED9EE65337086'}));
+    var id = 'SMOKE_PUNCH_' + run;
+    var args = {grantId: claim.grantId, type: '上班', expectedDate: profile.date};
+    var saved = requireOk('durable-clock-write', call('PUNCH', args, false, id));
+    var lookup = requireOk('saved-request-lookup', call('LOOKUP', {requestId: id}));
+    var duplicate = call('PUNCH', args, false, id);
+    if (!duplicate.ok || !duplicate.duplicate || lookup.requestId !== id || saved.source !== 'NFC') throw Error('READBACK_MISMATCH');
+    checks.push('idempotent-retry');
+  } finally {
+    requireOk('revoke-test-phone', call('REVOKE', {deviceId: deviceId}, true));
+  }
+  if (call('PROFILE', {}).code !== 'AUTH_REQUIRED') throw Error('REVOKE_NOT_EFFECTIVE');
+  checks.push('revocation-effective');
+  var result = JSON.stringify({environment: 'ISOLATED_TEST', employeeId: 'TEST001', checks: checks, sampleOnly: true, physicalTagTested: false, productionWrites: 0});
+  props.setProperty('NFC_SMOKE_RESULT', result);
+  console.log(result);
+}

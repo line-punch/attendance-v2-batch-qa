@@ -36,7 +36,9 @@ node build.cjs
 
 瀏覽器連線、iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
 
-已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。初始化遇到 Google 帳號的手機身分驗證，尚待完成授權、建立私有測試資料檔與部署，前端 `config.js` 目前保持空白。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
+已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。Google 授權與測試資料檔初始化已完成，已部署僅擁有者可存取的第 1 版，前端 `config.js` 已接上這個私有測試網址。開放未登入 Google 的存取被自動審核擋下，等待使用者明確同意後再變更。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
+
+`nfcSmokeTestOwner` 僅供擁有者在編輯器執行一次雲端核對。使用官方樣本驗證、測試員工及私有測試流水，結束時撤銷測試手機。保留保存結果供重複執行查閱，不重複寫入。
 
 NTAG424 DNA 的動態回應能拒絕已使用值。有效但尚未使用的網址仍有即時轉傳風險，短效且綁身分的憑證不能單獨保證員工本人當下在現場。
 
