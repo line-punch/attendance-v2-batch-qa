@@ -99,6 +99,7 @@ function nfcOwnerIssueCode(requestId) {
   return {ok: true, result: {employeeId: 'TEST001', code: code}};
 }
 function doGet(event) {
+  if (event.parameter.setup === 'card1') return nfcCardSetupPage_();
   var channel = String(event.parameter.channel || '');
   if (!/^[a-f0-9]{48}$/.test(channel)) return HtmlService.createHtmlOutput('NFC 測試服務，請從專用打卡頁進入。');
   var origin = 'https://line-punch.github.io';

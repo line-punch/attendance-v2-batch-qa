@@ -32,7 +32,7 @@ node build.cjs
 
 ## 已確認與待驗證
 
-21 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線、傳輸欄位排序變更，以及重複、冒用、撤銷、逾時和跨日。另含沿用舊頁面的新感應，以及待查原單期間讀到新卡片的 UI 回歸。
+23 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線、傳輸欄位排序變更，以及重複、冒用、撤銷、逾時和跨日。另含沿用舊頁面的新感應，以及待查原單期間讀到新卡片的 UI 回歸。
 
 桌面 Chrome 瀏覽器連線、一次性發碼、登記與 IndexedDB 憑證保存、重新開頁自動辨識、感應驗證、按鈕送件與保存回覆已實測通過。iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
 
@@ -55,3 +55,13 @@ NTAG424 DNA 的動態回應能拒絕已使用值。有效但尚未使用的網�
 - 打卡規則對照來源為 2026/12/16 保存的 `release.gs`，擷取不含員工或金鑰的 `V2StaffClock` 模組作測試基準。
 - iPhone 實體設定工具待使用者安裝及核對。NFC Utils 的 App Store 資訊列為免費、支援 iPhone 內建 NFC、NTAG424 DNA 金鑰與 SDM。正式感應卡需使用獨立金鑰及加密 PICCData／空 MAC 輸入的相容設定，先讀卡後設定。https://apps.apple.com/tw/app/nfc-utils/id6808449018
 - NFC Utils 自訂 SDM URL 範本與金鑰設定說明。https://nfcutils.nfcmint.com/guide/ntag-424/
+
+## 第一張實體卡個人化
+
+2026/12/17 iPhone NFC Utils 已讀到真正的 NTAG424 DNA、NXP 原廠驗證通過，UID 尾碼 23:90。卡內仍為舊 LIFF 人資查詢連結、SDM 關閉。尚未更改卡片內容或金鑰。
+
+新增 `/exec?setup=card1` 管理者設定頁及 `nfcOwnerCard01`。公開頁面只有空白表單，伺服器在每次回覆金鑰前均核對已登入 Google 帳號與專案擁有者。使用私人管理金鑰的 HMAC PRF 產生三組不同 AES128 金鑰；先保存於私人指令碼屬性，再提供給管理者直接複製到 NFC Utils。重開頁面沿用相同資料，寫後中斷可回復，不會自動換卡片金鑰。頁面不含跨來源訊息通道，金鑰不放入網址、日誌、GitHub 或出勤流水。
+
+CARD01 只對應這張實體卡：密鑰 1 為 CMAC/FileRead、密鑰 2 為 PICC/MetaRead、密鑰 0 為卡片管理；卡片須在確認目前金鑰後，由使用者依 1、2、0 順序實際改寫。更改後 App 的目前金鑰需與新值一致。SDM 使用加密 PICCData、CMAC、關閉加密文件資料及計數上限，自訂模板為 `https://line-punch.github.io/attendance-v2-batch-qa/nfc-independent/#t=CARD01&e={picc}&c={cmac}`，須核對空 MAC 輸入與偏移量。新增兩組測試核對擁有者限制、私人保存、重開一致、寫後中斷回復及設定衝突拒絕。
+
+此管理頁及真實卡片仍需線上／手機驗收；不代表實體 NFC 打卡完成。正式員工系統未修改。
