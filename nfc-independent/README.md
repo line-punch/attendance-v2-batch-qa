@@ -34,11 +34,13 @@ node build.cjs
 
 21 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線、傳輸欄位排序變更，以及重複、冒用、撤銷、逾時和跨日。另含沿用舊頁面的新感應，以及待查原單期間讀到新卡片的 UI 回歸。
 
-瀏覽器連線、iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
+桌面 Chrome 瀏覽器連線、一次性發碼、登記與 IndexedDB 憑證保存、重新開頁自動辨識、感應驗證、按鈕送件與保存回覆已實測通過。iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
 
 已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。Google 授權與測試資料檔初始化已完成。使用者明確同意後，已開放所有人存取，無 Cookie 的獨立 HTTP GET 回傳 200，未要求 Google 登入。第 2 版另提供僅驗證過的 Google 擁有者可以使用的發碼功能，匿名或其他 Google 帳號會遭拒絕。員工日常操作使用獨立手機憑證。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
 
-瀏覽器已完成一次性設定碼、手機登記與重新開頁後的獨立身分辨識。實測發現 google.script.run 的物件欄位排序可能改變簽章訊息，因此瀏覽器與後端現在共用 `protocol.js` 的遞迴排序格式，請將同版前端和後端一起更新。舊流水及手機憑證保留。
+測試後端目前為第 3 版（2026/12/17 16:47 台灣），前端資源版本 `20261217-4`。實測發現 google.script.run 的物件欄位排序會造成舊簽章失敗，因此瀏覽器與後端現在共用 `protocol.js` 的遞迴排序格式，並已在實際橋接傳輸通過。請將同版前端和後端一起更新。舊流水及手機憑證保留。
+
+2026/12/17 16:48:27（台灣）瀏覽器保存一筆 TEST001「中途離開」測試打卡，畫面明確回覆保存時間，並可重新開頁辨識同一員工。此測試使用軟體產生的 NXP 樣本卡計數器 62，實體晶片測試仍為未完成。網址片段已確認移除，瀏覽器只保留頁面路徑。TEST001 目前有早先軟體測試上班與本筆中途離開，後續試走需依當天狀態使用返回。
 
 `nfcSmokeTestOwner` 僅供擁有者在編輯器執行一次雲端核對。使用官方樣本驗證、測試員工及私有測試流水，結束時撤銷測試手機。保留保存結果供重複執行查閱，不重複寫入。
 
@@ -51,3 +53,5 @@ NTAG424 DNA 的動態回應能拒絕已使用值。有效但尚未使用的網�
 - NXP AN12196 Rev 2.0，§3.3、§3.4.4.2.1。https://www.nxp.com/docs/en/application-note/AN12196.pdf
 - SJCL AES 原始碼固定於 `35b0641709cbefccb0b58b39b2862152a4f4f428`，授權見 `server/vendor/LICENSE.txt`。https://github.com/bitwiseshiftleft/sjcl
 - 打卡規則對照來源為 2026/12/16 保存的 `release.gs`，擷取不含員工或金鑰的 `V2StaffClock` 模組作測試基準。
+- iPhone 實體設定工具待使用者安裝及核對。NFC Utils 的 App Store 資訊列為免費、支援 iPhone 內建 NFC、NTAG424 DNA 金鑰與 SDM。正式感應卡需使用獨立金鑰及加密 PICCData／空 MAC 輸入的相容設定，先讀卡後設定。https://apps.apple.com/tw/app/nfc-utils/id6808449018
+- NFC Utils 自訂 SDM URL 範本與金鑰設定說明。https://nfcutils.nfcmint.com/guide/ntag-424/
