@@ -28,10 +28,14 @@
   let rpc, credential, profile, grant, pending, busy = false;
   let adminCredential, enrollment;
   let issuedCode;
-  const params = new URLSearchParams(location.hash.slice(1));
-  let proof = params.has('t') ? {tagId: params.get('t'), e: params.get('e'), c: params.get('c')} : null;
-  // Dynamic tag data stays out of page URLs and ordinary storage after opening.
-  history.replaceState(null, '', location.pathname);
+  let queuedProof;
+  function readScan() {
+    const params = new URLSearchParams(location.hash.slice(1));
+    history.replaceState(null, '', location.pathname);
+    if (!params.has('t')) return null;
+    return {tagId: params.get('t'), e: params.get('e'), c: params.get('c')};
+  }
+  let proof = readScan();
   function show(message) { $('status').textContent = message; }
   function errorMessage(result) { return messages[result?.code] || '服務尚未完成確認，請稍後重試。'; }
   function render() {
@@ -58,7 +62,16 @@
     busy = true; render();
     try { await fn(); }
     catch (error) { show(error.message); }
-    finally { busy = false; render(); }
+    finally {
+      busy = false;
+      if (!pending && queuedProof) {
+        proof = Date.now() - queuedProof.receivedAt <= 120000 ? queuedProof.value : null;
+        queuedProof = null;
+        grant = null;
+        show(proof ? '已讀到新的感應資料，請按「確認這次感應」。' : '新的感應資料已逾時，請重新感應卡片。');
+      }
+      render();
+    }
   }
   async function call(operation, args, requestId, identity = credential) {
     if (!rpc) throw Error('測試服務尚未設定。');
@@ -216,5 +229,13 @@
       await refresh();
       if (oldDate && profile?.date !== oldDate) {grant = null; proof = null; show('日期已變更，請重新感應卡片。');}
     });
+  });
+  window.addEventListener('hashchange', () => {
+    const incoming = readScan();
+    if (!incoming) return;
+    queuedProof = {value: incoming, receivedAt: Date.now()};
+    if (pending) {show('已讀到新的感應資料，請先查核上一筆結果。'); return;}
+    if (busy) return;
+    operation(async () => {if (credential) await refresh();});
   });
 })();
