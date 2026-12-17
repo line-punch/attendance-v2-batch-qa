@@ -1,0 +1,45 @@
+# NFC 獨立備援隔離測試
+
+版本 `nfc-independent-test-20261217-1`。前端與身分驗證使用瀏覽器及自己的員工憑證，伺服器不呼叫 LINE 或 GPS。
+
+## 使用與驗證範圍
+
+目前僅允許 `TEST001`、`TEST_CO` 與獨立的 `YC_NFC_INDEPENDENT_TEST_20261217` 資料檔。程式拒絕使用正式員工編號或其他名稱的資料檔。
+
+- 管理者產生有效 10 分鐘的一次性設定碼。
+- 手機建立 256 位元 HMAC 金鑰，以不可匯出的 Web Crypto 金鑰保存在 IndexedDB。這是瀏覽器憑證，不能視為不可移轉的硬體身分。
+- 後端驗證每個操作的簽章、伺服器時間與手機有效狀態。憑證有效 30 天，管理者可撤銷。
+- 管理金鑰及卡片金鑰只放在 Apps Script 私有屬性，員工憑證只保存在私有測試流水。公開儲存庫不得保存實際管理、員工或卡片金鑰。
+- 卡片採 NTAG424 DNA 加密 PICCData，`SDMMACInputOffset == SDMMACOffset`。前端網址片段 `#t=T01&e=<32hex>&c=<16hex>` 保留感應參數，開啟時從網址移除。
+- 開啟網頁不建立打卡。使用者確認感應後，後端實際解密 PICCData 並驗證 CMAC，將計數器綁到本人及兩分鐘有效的感應憑證。
+- 感應憑證由同一把伺服器鎖保護。每次打卡僅追加一筆完整流水，計數器消耗、感應綁定與已保存結果均可從流水還原。打卡結果未知時查詢原單，再以相同請求編號重試。
+- 上班、下班、中途離開、中途返回支援當日順序與班別。80 組規則對照使用第 33 版原始 `V2StaffClock` 純函式，含缺上班卡申請例外。
+
+正式系統的共同鎖、來源欄位、維護與匯出相容性尚待後續整合。隔離測試可混用合成 GPS／NFC 紀錄，尚未與正式 LINE 資料共同寫入。
+
+## 執行測試與打包
+
+```bash
+node --test tests/nfc.test.cjs
+node build.cjs
+```
+
+`NfcIndependentTest.gs` 是完整 Apps Script 測試專案程式。部署於新的專案，不覆蓋員工第 33 版。
+
+初始設定由管理者在前端產生管理金鑰，設定為 Apps Script 屬性 `NFC_ADMIN_KEY`，再由擁有者執行 `nfcInitializeTest` 建立私有測試資料檔。`NFC_TEST_TAGS` 設定每個測試標籤的 `uid`、`metaKey`、`readKey`、`siteId`、`siteName`、`enabled` 與 `profile=PICC_ENCRYPTED_EMPTY_MAC`。實際設定需和卡片的 SDM 方案與偏移量一致。
+
+前端 `config.js` 設定該專案的 `/exec` 網址。Apps Script 橋接頁嚴格檢查來源 `https://line-punch.github.io` 與每次隨機通道。所有員工與管理者操作仍須通過 HMAC 驗證。
+
+## 已確認與待驗證
+
+16 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照，以及重複、冒用、撤銷、逾時、跨日和寫後斷線。
+
+瀏覽器連線、iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
+
+NTAG424 DNA 的動態回應能拒絕已使用值。有效但尚未使用的網址仍有即時轉傳風險，短效且綁身分的憑證不能單獨保證員工本人當下在現場。
+
+## 來源
+
+- NXP AN12196 Rev 2.0，§3.3、§3.4.4.2.1。https://www.nxp.com/docs/en/application-note/AN12196.pdf
+- SJCL AES 原始碼固定於 `35b0641709cbefccb0b58b39b2862152a4f4f428`，授權見 `server/vendor/LICENSE.txt`。https://github.com/bitwiseshiftleft/sjcl
+- 打卡規則對照來源為 2026/12/16 保存的 `release.gs`，擷取不含員工或金鑰的 `V2StaffClock` 模組作測試基準。
