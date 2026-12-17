@@ -120,7 +120,7 @@ var NfcUnifiedService = (function () {
             fields(args, []);
             const rows = store.clocksFor({...employee,employeeId:device.employeeId});
             const current = NfcClockPolicy.policy(rows, clock.date, store.hasClockInRequest({...employee,employeeId:device.employeeId},clock.date));
-            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, date: clock.date, allowed: current.allowed, shiftEligible: !!employee.shiftEligible, todayShift: current.ins[0]?.shiftCode || null}};
+            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, company: employee.company, date: clock.date, allowed: current.allowed, shiftEligible: !!employee.shiftEligible, todayShift: current.ins[0]?.shiftCode || null}};
           }
           case 'LOOKUP': {
             fields(args, ['requestId']);
@@ -134,7 +134,10 @@ var NfcUnifiedService = (function () {
             let site;try {site=NfcSharedSites.resolve({...employee,employeeId:device.employeeId},tag,config.sites);}catch(error){fail(error.message);}
             let verified;
             try { verified = NfcCrypto.verify(tag, args); } catch (_) { fail('TAG_INVALID'); }
-            if (verified.counter <= (state.counters[args.tagId] ?? -1)) fail('TAG_REPLAY');
+            // Carry the last consumed prototype counter across the cutover;
+            // moving to a new credential journal must not revive old links.
+            const floor = Number.isInteger(tag.replayFloor) ? tag.replayFloor : -1;
+            if (verified.counter <= Math.max(state.counters[args.tagId] ?? -1, floor)) fail('TAG_REPLAY');
             return append('CLAIM', {deviceId: request.deviceId, tagId: args.tagId, counter: verified.counter, siteCode:site.siteCode, siteName:site.siteName, company:employee.company, date: clock.date, expiresAt: epoch + 120000});
           }
           case 'PUNCH': {

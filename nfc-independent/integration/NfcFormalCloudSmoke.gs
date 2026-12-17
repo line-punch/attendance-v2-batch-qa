@@ -2345,7 +2345,7 @@ var NfcUnifiedService = (function () {
             fields(args, []);
             const rows = store.clocksFor({...employee,employeeId:device.employeeId});
             const current = NfcClockPolicy.policy(rows, clock.date, store.hasClockInRequest({...employee,employeeId:device.employeeId},clock.date));
-            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, date: clock.date, allowed: current.allowed, shiftEligible: !!employee.shiftEligible, todayShift: current.ins[0]?.shiftCode || null}};
+            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, company: employee.company, date: clock.date, allowed: current.allowed, shiftEligible: !!employee.shiftEligible, todayShift: current.ins[0]?.shiftCode || null}};
           }
           case 'LOOKUP': {
             fields(args, ['requestId']);
@@ -2359,7 +2359,10 @@ var NfcUnifiedService = (function () {
             let site;try {site=NfcSharedSites.resolve({...employee,employeeId:device.employeeId},tag,config.sites);}catch(error){fail(error.message);}
             let verified;
             try { verified = NfcCrypto.verify(tag, args); } catch (_) { fail('TAG_INVALID'); }
-            if (verified.counter <= (state.counters[args.tagId] ?? -1)) fail('TAG_REPLAY');
+            // Carry the last consumed prototype counter across the cutover;
+            // moving to a new credential journal must not revive old links.
+            const floor = Number.isInteger(tag.replayFloor) ? tag.replayFloor : -1;
+            if (verified.counter <= Math.max(state.counters[args.tagId] ?? -1, floor)) fail('TAG_REPLAY');
             return append('CLAIM', {deviceId: request.deviceId, tagId: args.tagId, counter: verified.counter, siteCode:site.siteCode, siteName:site.siteName, company:employee.company, date: clock.date, expiresAt: epoch + 120000});
           }
           case 'PUNCH': {
@@ -2468,7 +2471,7 @@ function staffNfcConfig_(cfg) {
   var shifts=staffShiftIds_(cfg),employees={};
   data.bindings.employees.forEach(function(e){var named=roster.filter(function(r){return r.employeeId===e.employeeId;});if(named.length!==1)throw Error('NFC_ROSTER_INVALID');employees[e.employeeId]=Object.assign({},e,{name:named[0].name,shiftEligible:shifts.indexOf(e.employeeId)>=0});});
   if(pilot.some(function(id){return !employees[id]||!employees[id].active;}))throw Error('NFC_PILOT_INVALID');
-  Object.keys(tags).forEach(function(id){var tag=tags[id];if(!/^[A-Za-z0-9_-]{1,50}$/.test(id)||tag.profile!=='PICC_ENCRYPTED_EMPTY_MAC'||!/^[a-f0-9]{14}$/i.test(tag.uid||'')||!/^[a-f0-9]{32}$/i.test(tag.metaKey||'')||!/^[a-f0-9]{32}$/i.test(tag.readKey||'')||/^0+$/.test(tag.metaKey)||/^0+$/.test(tag.readKey)||tag.metaKey===tag.readKey||!Array.isArray(tag.siteCodes)||!tag.siteCodes.length||tag.siteCodes.some(function(code){return !data.sites.some(function(site){return site.code===code;});}))throw Error('NFC_TAG_CONFIG_INVALID');});
+  Object.keys(tags).forEach(function(id){var tag=tags[id];if(!/^[A-Za-z0-9_-]{1,50}$/.test(id)||tag.profile!=='PICC_ENCRYPTED_EMPTY_MAC'||!/^[a-f0-9]{14}$/i.test(tag.uid||'')||!/^[a-f0-9]{32}$/i.test(tag.metaKey||'')||!/^[a-f0-9]{32}$/i.test(tag.readKey||'')||/^0+$/.test(tag.metaKey)||/^0+$/.test(tag.readKey)||tag.metaKey===tag.readKey||!Number.isInteger(tag.replayFloor)||tag.replayFloor< -1||tag.replayFloor>0xffffff||!Array.isArray(tag.siteCodes)||!tag.siteCodes.length||tag.siteCodes.some(function(code){return !data.sites.some(function(site){return site.code===code;});}))throw Error('NFC_TAG_CONFIG_INVALID');});
   if(!Object.keys(tags).length)throw Error('NFC_TAG_CONFIG_INVALID');
   return {environment:'STAFF_NFC_CANDIDATE',adminId:'STAFF_NFC_OWNER_V1',adminKey:key,pilotEmployeeIds:pilot,employees:employees,sites:data.sites,tags:tags,shiftDrain:p.getProperty('STAFF_SHIFT_ENABLED')==='drain'};
 }
@@ -2589,7 +2592,7 @@ function runNfcFormalCloudSmoke_(){
   add('打卡紀錄',[['時間戳記','日期','時間','員工ID','姓名','類型','地點代碼','地點名稱','GPS','備註','來源','出勤段次']]);
   SpreadsheetApp.flush();
   smokeCfg={source:id,target:id};
-  smokeValues={STAFF_ENABLED:'enabled',STAFF_WRITE_ENABLED:'enabled',STAFF_LEGACY_CUTOVER_CONFIRMED:'yes',STAFF_START_UTC:'2020-01-01T00:00:00Z',STAFF_NFC_ENABLED:'pilot',STAFF_NFC_READERS_READY:'yes',STAFF_NFC_PILOT_IDS:JSON.stringify([A,B]),STAFF_NFC_ADMIN_KEY:'a3'.repeat(32),STAFF_NFC_TAGS:JSON.stringify({SMOKE_SHARED:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid:'04DE5F1EACC040',metaKey:'23'.repeat(16),readKey:'51'.repeat(16),siteCodes:['A1','B1']}})};
+  smokeValues={STAFF_ENABLED:'enabled',STAFF_WRITE_ENABLED:'enabled',STAFF_LEGACY_CUTOVER_CONFIRMED:'yes',STAFF_START_UTC:'2020-01-01T00:00:00Z',STAFF_NFC_ENABLED:'pilot',STAFF_NFC_READERS_READY:'yes',STAFF_NFC_PILOT_IDS:JSON.stringify([A,B]),STAFF_NFC_ADMIN_KEY:'a3'.repeat(32),STAFF_NFC_TAGS:JSON.stringify({SMOKE_SHARED:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid:'04DE5F1EACC040',metaKey:'23'.repeat(16),readKey:'51'.repeat(16),replayFloor:-1,siteCodes:['A1','B1']}})};
   // Preparation is a separate owner action. It never activates the pilot.
   smokeValues.STAFF_NFC_ENABLED='off';staffNfcPrepareOwner();
   outerSmokeProperties.setProperty('NFC_FORMAL_SMOKE_CREDENTIAL_BOOK',smokeValues.STAFF_NFC_CREDENTIAL_BOOK);

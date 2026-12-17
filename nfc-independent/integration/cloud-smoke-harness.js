@@ -24,7 +24,7 @@ function runNfcFormalCloudSmoke_(){
   add('打卡紀錄',[['時間戳記','日期','時間','員工ID','姓名','類型','地點代碼','地點名稱','GPS','備註','來源','出勤段次']]);
   SpreadsheetApp.flush();
   smokeCfg={source:id,target:id};
-  smokeValues={STAFF_ENABLED:'enabled',STAFF_WRITE_ENABLED:'enabled',STAFF_LEGACY_CUTOVER_CONFIRMED:'yes',STAFF_START_UTC:'2020-01-01T00:00:00Z',STAFF_NFC_ENABLED:'pilot',STAFF_NFC_READERS_READY:'yes',STAFF_NFC_PILOT_IDS:JSON.stringify([A,B]),STAFF_NFC_ADMIN_KEY:'a3'.repeat(32),STAFF_NFC_TAGS:JSON.stringify({SMOKE_SHARED:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid:'04DE5F1EACC040',metaKey:'23'.repeat(16),readKey:'51'.repeat(16),siteCodes:['A1','B1']}})};
+  smokeValues={STAFF_ENABLED:'enabled',STAFF_WRITE_ENABLED:'enabled',STAFF_LEGACY_CUTOVER_CONFIRMED:'yes',STAFF_START_UTC:'2020-01-01T00:00:00Z',STAFF_NFC_ENABLED:'pilot',STAFF_NFC_READERS_READY:'yes',STAFF_NFC_PILOT_IDS:JSON.stringify([A,B]),STAFF_NFC_ADMIN_KEY:'a3'.repeat(32),STAFF_NFC_TAGS:JSON.stringify({SMOKE_SHARED:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid:'04DE5F1EACC040',metaKey:'23'.repeat(16),readKey:'51'.repeat(16),replayFloor:-1,siteCodes:['A1','B1']}})};
   // Preparation is a separate owner action. It never activates the pilot.
   smokeValues.STAFF_NFC_ENABLED='off';staffNfcPrepareOwner();
   outerSmokeProperties.setProperty('NFC_FORMAL_SMOKE_CREDENTIAL_BOOK',smokeValues.STAFF_NFC_CREDENTIAL_BOOK);

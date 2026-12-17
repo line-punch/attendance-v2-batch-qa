@@ -60,3 +60,10 @@ test('shared NFC store refuses unlocked access and malformed stored NFC evidence
  const h=harness();assert.throws(()=>h.store.append({kind:'CLAIM'}),/LOCK_REQUIRED/);
  h.clocks.push({source:'NFC',requestId:'forged'});assert.equal(h.call('PROFILE').code,'RESULT_UNKNOWN');
 });
+test('cutover replay floor keeps old test responses unusable in a fresh formal journal',()=>{
+ const h=harness();h.enroll();h.config.tags.CARD01.replayFloor=10;
+ assert.equal(h.call('CLAIM',h.proof(10)).code,'TAG_REPLAY');
+ assert.equal(h.call('CLAIM',h.proof(9)).code,'TAG_REPLAY');
+ assert.equal(h.call('CLAIM',h.proof(11)).ok,true);
+ assert.equal(h.call('PROFILE').result.company,'A');
+});
