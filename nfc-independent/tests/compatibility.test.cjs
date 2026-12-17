@@ -1,0 +1,64 @@
+'use strict';
+const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
+const root=path.join(__dirname,'..'),patch=require('../integration/compatibility-patch.cjs');
+const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+const nfcRow=()=>({requestId:'V2_NFC_'+'a'.repeat(32),kind:'CLOCK',source:'NFC',employeeId:'CANDIDATE_A',company:'A',date:'2026-12-17',time:'08:31:00',utcTime:'2026-12-17T00:31:00.000Z',type:'下班',siteCode:'A1',siteName:'新莊 A',shiftCode:'STANDARD',segment:1,distanceMeters:null,accuracyMeters:null,nfc:{tagId:'CARD01',counter:1,grantId:'fixture_grant_000001',deviceId:'fixture_device_000001',fingerprint:'b'.repeat(64),createdAt:Date.parse('2026-12-17T00:31:00Z')}});
+test('actual export module preserves original columns and exports NFC without a fake GPS distance',()=>{
+ const journal={HEADERS:['HEADER'],decode:()=>({latest:new Map()})};
+ const context=vm.createContext({module:{exports:{}},V2StaffJournal:journal,staffCompanyCompatible_:(a,b)=>a.company===b.company});
+ vm.runInContext(read('integration/record-evidence.js'),context);
+ const baseline=read('integration/export-baseline.fixture.cjs');vm.runInContext(baseline,context);
+ const row=nfcRow(),args={employees:[{employeeId:row.employeeId,company:row.company,name:'隔離甲'}]},snapshot={ledger:[journal.HEADERS],normal:[row]};
+ assert.throws(()=>context.V2StaffExport.tables(snapshot,args),/EXPORT_NORMAL_INVALID/);
+ vm.runInContext(patch.patchExport(baseline),context);
+ const gps={...row,requestId:'V2_GPS_fixture_0001',source:'GPS',type:'上班',time:'08:30:00',utcTime:'2026-12-17T00:30:00.000Z',distanceMeters:2,accuracyMeters:1};delete gps.nfc;
+ const exported=context.V2StaffExport.tables({...snapshot,normal:[gps,row]},args).tables.clock;
+ assert.equal(exported[0].length,12);assert.equal(exported[2].length,12);
+ assert.equal(exported[1][9],'距離：2公尺');assert.equal(exported[1][10],'GPS');
+ assert.equal(exported[2][8],'');assert.equal(exported[2][9],'');assert.equal(exported[2][10],'NFC');assert.equal(exported[2][3],row.employeeId);
+ assert.equal(JSON.stringify(exported).includes(row.nfc.fingerprint),false);
+ const forged={...row};delete forged.nfc;assert.throws(()=>context.V2StaffExport.tables({...snapshot,normal:[forged]},args),/EXPORT_NORMAL_INVALID/);
+ assert.throws(()=>context.V2StaffExport.tables({...snapshot,normal:[{...row,distanceMeters:0}]},args),/EXPORT_NORMAL_INVALID/);
+ assert.throws(()=>context.V2StaffExport.tables({...snapshot,normal:[{...gps,distanceMeters:NaN}]},args),/EXPORT_NORMAL_INVALID/);
+});
+test('actual normal adapter writes GPS and NFC under one lock and retains immutable originals beneath overlays',()=>{
+ let locked=false,rows=[['REQUEST_ID','ROW_JSON','UTC_TIME']],hidden=false,flushes=0;
+ const sheet={getLastRow:()=>rows.length,getRange(r,c,h,w){return {getValues:()=>rows.slice(r-1,r-1+h).map(row=>row.slice(c-1,c-1+w)),setValues(values){assert.equal(locked,true);values.forEach((row,i)=>rows[r-1+i]=row.slice());}};}};
+ const context=vm.createContext({SpreadsheetApp:{flush(){assert.equal(locked,true);flushes++;}},staffSheet_:()=>sheet,staffTables_:()=>({bindings:{employees:[]}}),staffCheckRow_:()=>{},staffCanWrite_:()=>true,staffLegacyClocks_:()=>[],staffMaintClockRows_:(cfg,book,items)=>hidden?[]:items,staffMaintSequence_:(cfg,book,items)=>items,staffLock_(fn){assert.equal(locked,false);locked=true;try{return fn();}finally{locked=false;}}});
+ vm.runInContext(read('integration/record-evidence.js'),context);
+ vm.runInContext(patch.patchNormal(read('integration/normal-baseline.fixture.cjs')),context);
+ const cfg={},book={},store=context.staffNormal_(cfg,book),row=nfcRow();
+ store.transaction(tx=>tx.create(row));assert.equal(flushes,1);assert.equal(locked,false);
+ assert.equal(store.read(tx=>tx.list()).length,1);hidden=true;
+ assert.equal(store.read(tx=>tx.list()).length,0);assert.equal(store.read(tx=>tx.originals()).length,1);
+ assert.throws(()=>store.transaction(tx=>tx.create({...row,requestId:'V2_NFC_'+'c'.repeat(32),nfc:null})),/STAFF_NORMAL_INVALID/);
+ assert.equal(rows.length,2);
+ assert.throws(()=>store.transaction(tx=>tx.create(row)),/STAFF_NORMAL_INVALID/);
+ assert.equal(rows.length,2);
+});
+test('clock compatibility fixture is generated from the actual baseline and a changed contract is rejected',()=>{
+ assert.equal(patch.patchClock(read('tests/production-clock.fixture.cjs')),read('integration/clock-compat.fixture.cjs'));
+ assert.throws(()=>patch.patchClock('unexpected source'),/BASELINE_CONTRACT_CHANGED/);
+ assert.throws(()=>patch.patchNormal('unexpected source'),/BASELINE_CONTRACT_CHANGED/);
+});
+test('original view merger remains idempotent for GPS and NFC and cannot replace a GPS row with NFC',()=>{
+ const context=vm.createContext({module:{exports:{}}});
+ vm.runInContext(patch.patchViews(read('integration/views-baseline.fixture.cjs')),context);
+ const headers=Array.from({length:12},(_,i)=>'column'+i);
+ const row=['2026/12/17 08:31:00','2026/12/17','08:31:00','CANDIDATE_A','隔離甲','下班','A1','新莊 A','','','NFC',1];
+ const gps=['2026/12/17 08:30:00','2026/12/17','08:30:00','CANDIDATE_A','隔離甲','上班','A1','新莊 A','','距離：2公尺','GPS',1];
+ const old=[headers,gps],incoming=[headers,gps,row],merge=context.V2StaffUnifiedViews.merge;
+ const once=merge(old,incoming,'clock');assert.equal(once.length,3);
+ assert.deepEqual(merge(once,incoming,'clock'),once);
+ assert.throws(()=>merge([headers,{...row}],[headers,row],'clock'));
+ assert.throws(()=>merge([headers,{length:12}],incoming,'clock'));
+ const gpsCollision=row.slice();gpsCollision[10]='GPS';
+ assert.throws(()=>merge([headers,gpsCollision],[headers,row],'clock'),/UNIFIED_IMMUTABLE_CONFLICT/);
+ const legacy=row.slice();legacy[10]='LINE';assert.throws(()=>merge([headers,legacy],[headers,row],'clock'),/UNIFIED_IMMUTABLE_CONFLICT/);
+});
+test('owner page client JavaScript parses and its public shell contains no credential values',()=>{
+ const context=vm.createContext({HtmlService:{createHtmlOutput:html=>({addMetaTag(name,content){assert.equal(name,'viewport');return html;}})}});
+ vm.runInContext(read('integration/owner-page.js'),context);
+ const html=context.staffNfcOwnerPage_();new vm.Script(html.match(/<script>([\s\S]*?)<\/script>/)[1]);
+ assert.equal(html.includes('STAFF_NFC_ADMIN_KEY'),false);assert.equal(html.includes('type="password"'),true);
+});
