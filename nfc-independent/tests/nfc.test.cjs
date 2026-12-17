@@ -194,3 +194,62 @@ test('official runtime policy and NFC policy agree on sequence and shift matrix'
   }
   assert.equal(count, 80);
 });
+
+test('browser Web Crypto creates a non-exportable credential and compatible signatures', async () => {
+  const browser = vm.createContext({window: {}, TextEncoder, crypto: crypto.webcrypto});
+  vm.runInContext(fs.readFileSync(path.join(root, 'auth.js'), 'utf8'), browser);
+  const auth = browser.window.NfcAuth, key = await auth.importKey(deviceKey);
+  assert.equal(key.extractable, false);
+  await assert.rejects(crypto.webcrypto.subtle.exportKey('raw', key));
+  const signed = await auth.signed({deviceId, key}, 'PUNCH', {type: '中途離開', grantId: 'test_grant_00000001'}, 'browser_request_001');
+  assert.equal(signed.signature, hmac(deviceKey, service.canonical(signed)));
+  assert.equal(JSON.stringify(signed).includes(deviceKey), false);
+});
+
+test('Apps Script adapter holds one lock, verifies saved rows and recovers after a lost write reply', () => {
+  const rows = [['EVENT_ID', 'EVENT_JSON', 'SHA256']];
+  let locked = false, failFlush = false, count = 0;
+  const props = new Map([['NFC_MODE', 'ISOLATED_TEST'], ['NFC_TEST_BOOK', 'TEST_BOOK'], ['NFC_ADMIN_KEY', adminKey], ['NFC_TEST_TAGS', JSON.stringify({T01: defaultTag})]]);
+  const sheet = {getLastColumn: () => 3, getLastRow: () => rows.length, getRange(row, column, rowCount, columnCount) {
+    return {getValues: () => rows.slice(row - 1, row - 1 + rowCount).map(item => item.slice(column - 1, column - 1 + columnCount)),
+      setNumberFormat() {return this;}, setValues(values) {
+        assert.equal(locked, true);
+        values.forEach((item, index) => {rows[row - 1 + index] = structuredClone(item);});
+        return this;
+      }};
+  }};
+  const sandbox = vm.createContext({sjcl: {cipher: {}, exception: {invalid: Error}},
+    PropertiesService: {getScriptProperties: () => ({getProperty: key => props.get(key)})},
+    SpreadsheetApp: {openById(id) {
+      assert.equal(id, 'TEST_BOOK');
+      return {getName: () => 'YC_NFC_INDEPENDENT_TEST_20261217', getSheetByName: name => name === 'NFC測試流水' ? sheet : null};
+    }, flush() {if (failFlush) {failFlush = false; throw Error('NETWORK_INTERRUPTION');}}},
+    LockService: {getScriptLock: () => ({tryLock() {assert.equal(locked, false); locked = true; return true;}, releaseLock() {assert.equal(locked, true); locked = false;}})},
+    Utilities: {Charset: {UTF_8: 'utf8'}, DigestAlgorithm: {SHA_256: 'sha256'},
+      newBlob: value => ({getBytes: () => [...Buffer.from(value)]}),
+      computeDigest: (_, value) => [...crypto.createHash('sha256').update(value).digest()],
+      computeHmacSha256Signature: (value, key) => [...crypto.createHmac('sha256', Buffer.from(key)).update(Buffer.from(value)).digest()]}
+  });
+  vm.runInContext(fs.readFileSync(path.join(root, 'NfcIndependentTest.gs'), 'utf8'), sandbox);
+  function call(operation, args, isAdmin = false, requestId = 'gas_request_' + String(++count).padStart(16, '0')) {
+    const request = {v: 1, deviceId: isAdmin ? adminId : deviceId, requestId, operation, args, issuedAt: Date.now()};
+    request.signature = hmac(isAdmin ? adminKey : deviceKey, service.canonical(request));
+    const response = sandbox.nfcCall(request);
+    assert.equal(locked, false);
+    return response;
+  }
+  const code = '77'.repeat(32);
+  assert.equal(call('ISSUE', {employeeId: 'TEST001', codeHash: digest(code)}, true).ok, true);
+  assert.equal(call('ENROLL', {code, keyHex: deviceKey}).ok, true);
+  const claim = call('CLAIM', proof(1)); assert.equal(claim.ok, true);
+  const date = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10);
+  const args = {grantId: claim.result.grantId, type: '上班', expectedDate: date};
+  failFlush = true;
+  assert.equal(call('PUNCH', args, false, 'lost_gas_request_001').code, 'RESULT_UNKNOWN');
+  const lookup = call('LOOKUP', {requestId: 'lost_gas_request_001'});
+  assert.equal(lookup.result.eventKind, 'PUNCH'); assert.equal(lookup.result.source, 'NFC');
+  assert.equal(call('PUNCH', args, false, 'lost_gas_request_001').duplicate, true);
+  assert.equal(rows.slice(1).filter(row => JSON.parse(row[1]).kind === 'PUNCH').length, 1);
+  rows[1][1] += ' ';
+  assert.equal(call('PROFILE', {}).code, 'RESULT_UNKNOWN');
+});

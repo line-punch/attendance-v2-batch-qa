@@ -32,9 +32,11 @@ node build.cjs
 
 ## 已確認與待驗證
 
-16 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照，以及重複、冒用、撤銷、逾時、跨日和寫後斷線。
+18 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線，以及重複、冒用、撤銷、逾時和跨日。
 
 瀏覽器連線、iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
+
+已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。初始化遇到 Google 帳號的手機身分驗證，尚待完成授權、建立私有測試資料檔與部署，前端 `config.js` 目前保持空白。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
 
 NTAG424 DNA 的動態回應能拒絕已使用值。有效但尚未使用的網址仍有即時轉傳風險，短效且綁身分的憑證不能單獨保證員工本人當下在現場。
 
