@@ -38,6 +38,8 @@
     $('enroll').hidden = !!profile;
     $('clock').hidden = !profile;
     $('register').disabled = busy || !rpc;
+    $('ownerIssue').disabled = busy || !rpc;
+    $('useIssued').disabled = busy;
     $('scan').disabled = busy || !proof || !!pending || !rpc;
     $('lookup').hidden = !pending;
     $('lookup').disabled = busy;
@@ -150,6 +152,7 @@
   });
   $('ownerIssue').addEventListener('click', () => operation(async () => {
     if (!rpc) throw Error('測試服務尚未設定。');
+    show('正在確認管理者身分並產生設定碼……');
     const result = await rpc({operation: 'OWNER_ISSUE', requestId: NfcAuth.random(16)});
     if (!result.ok) throw Error(result.code === 'OWNER_REQUIRED' ? '請由詠晨 Google 帳號的管理者產生設定碼。員工日常打卡使用手機憑證。' : errorMessage(result));
     issuedCode = result.result.code;
