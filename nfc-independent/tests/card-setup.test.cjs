@@ -24,7 +24,7 @@ function harness() {
       if (props.get('NFC_MODE') !== 'ISOLATED_TEST') throw Error('TEST_MODE_REQUIRED');
       return {environment: 'ISOLATED_TEST', adminKey: props.get('NFC_ADMIN_KEY')};
     },
-    HtmlService: {createHtmlOutput: html => html}
+    HtmlService: {createHtmlOutput: html => ({addMetaTag(name, content) {assert.equal(name, 'viewport'); assert.match(content, /width=device-width/); return html;}})}
   });
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'protocol.js'), 'utf8'), context);
   vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'server/card-setup.js'), 'utf8'), context);
@@ -64,4 +64,24 @@ test('interrupted tag setup recovers saved keys and conflicting configs fail clo
   h.setBusy(false); h.props.set('NFC_MODE', 'PRODUCTION');
   assert.equal(h.context.nfcOwnerCard01().code, 'TAG_SETUP_UNAVAILABLE');
   assert.equal(h.stats().locked, false);
+});
+
+test('direct owner page issues phone codes and retries interrupted requests with the same ID', async () => {
+  const h = harness(), html = h.context.nfcCardSetupPage_();
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  const ids = [...html.matchAll(/id="([^"]+)"/g)].map(match => match[1]);
+  const nodes = Object.fromEntries(ids.map(id => [id, {id, value: '', hidden: ['phoneSetup','settings'].includes(id), disabled: false, textContent: ''}]));
+  const calls = []; let success, failure;
+  const runner = {withSuccessHandler(callback) {success = callback; return this;}, withFailureHandler(callback) {failure = callback; return this;}, nfcOwnerIssueCode(id) {calls.push(id);}};
+  const sandbox = vm.createContext({document: {getElementById: id => nodes[id], querySelectorAll: () => []}, crypto: crypto.webcrypto, google: {script: {run: runner}}});
+  vm.runInContext(script, sandbox);
+  nodes.issuePhone.onclick(); assert.match(calls[0], /^[a-f0-9]{32}$/); assert.equal(nodes.issuePhone.disabled, true);
+  failure(); assert.equal(nodes.issuePhone.disabled, false);
+  nodes.issuePhone.onclick(); assert.equal(calls[1], calls[0]);
+  success({ok: false, code: 'OWNER_REQUIRED'}); assert.equal(nodes.phoneSetup.hidden, true); assert.equal(nodes.phoneCode.value, '');
+  nodes.issuePhone.onclick(); assert.equal(calls[2], calls[0]);
+  success({ok: true, result: {code: 'a'.repeat(64)}});
+  assert.equal(nodes.phoneSetup.hidden, false); assert.equal(nodes.phoneCode.value.length, 64);
+  assert.equal(nodes.codeStatus.textContent.includes('有效 10 分鐘'), true);
+  nodes.issuePhone.onclick(); assert.notEqual(calls[3], calls[0]);
 });

@@ -562,6 +562,9 @@ function nfcCardSetupPage_() {
 <h1>NFC 第一張卡設定</h1><p>卡片尾碼 23:90・獨立測試</p>
 <section><p>請使用詠晨管理者 Google 帳號開啟。設定資料只會提供給管理者；重新開啟會取回同一組金鑰。</p>
 <button id="load">開啟我的卡片設定</button><p id="status" role="status">尚未讀取設定。</p></section>
+<section><h2>登記測試手機</h2><p>產生一次性設定碼，再貼到 NFC 備援打卡頁的「設定碼」欄位。</p>
+<button id="issuePhone">產生手機設定碼</button><p id="codeStatus" role="status">設定碼有效 10 分鐘，只能使用一次。</p>
+<div id="phoneSetup" hidden><label for="phoneCode">手機設定碼</label><input id="phoneCode" type="password" readonly autocomplete="off"><button data-copy="phoneCode">複製手機設定碼</button></div></section>
 <section id="settings" hidden><p>金鑰已保存於私人測試服務。請直接複製到 NFC Utils，金鑰不必傳到聊天裡。</p>
 <label for="base">基础网址</label><input id="base" readonly><button data-copy="base">複製基础网址</button>
 <label for="template">自定义模板</label><textarea id="template" readonly rows="4"></textarea><button data-copy="template">複製自定义模板</button>
@@ -576,11 +579,18 @@ google.script.run.withSuccessHandler(reply=>{busy=false;el('load').disabled=fals
 if(!reply||!reply.ok){el('status').textContent=reply&&reply.code==='OWNER_REQUIRED'?'目前沒有辨識到詠晨管理者帳號。請先在 Safari 登入建立測試服務的 Google 帳號，再重開此頁。':'設定服務暫時無法確認，請稍後重新開啟；已保存的金鑰不會自動更換。';return;}
 const data=reply.result;el('base').value=data.baseUrl;el('template').value=data.template;[0,1,2].forEach(n=>el('key'+n).value=data.keys[n]);el('settings').hidden=false;el('status').textContent='設定已保存。請使用下方複製按鈕。';
 }).withFailureHandler(()=>{busy=false;el('load').disabled=false;el('status').textContent='目前無法連線，請重新開啟設定。';}).nfcOwnerCard01();};
+let phoneRequestId=null;
+el('issuePhone').onclick=()=>{el('issuePhone').disabled=true;el('codeStatus').textContent='正在確認管理者並產生設定碼……';
+if(!phoneRequestId){const random=crypto.getRandomValues(new Uint8Array(16));phoneRequestId=Array.from(random,n=>n.toString(16).padStart(2,'0')).join('');}
+google.script.run.withSuccessHandler(reply=>{el('issuePhone').disabled=false;
+if(!reply||!reply.ok){el('codeStatus').textContent=reply&&reply.code==='OWNER_REQUIRED'?'請在 Safari 以詠晨管理者 Google 帳號開啟這一頁。':'暫時無法確認，請按同一按鈕重試。';return;}
+phoneRequestId=null;el('phoneCode').value=reply.result.code;el('phoneSetup').hidden=false;el('codeStatus').textContent='手機設定碼已產生，有效 10 分鐘。請按下方「複製手機設定碼」。';
+}).withFailureHandler(()=>{el('issuePhone').disabled=false;el('codeStatus').textContent='暫時無法連線，請按同一按鈕重試。';}).nfcOwnerIssueCode(phoneRequestId);};
 document.querySelectorAll('[data-copy]').forEach(button=>button.onclick=async()=>{const field=el(button.dataset.copy);let copied=false;
 try{await navigator.clipboard.writeText(field.value);copied=true;}catch(_){const oldType=field.type;if(oldType==='password')field.type='text';field.focus();field.select();try{copied=document.execCommand('copy');}catch(_){}if(oldType==='password')field.type='password';}
-el('status').textContent=copied?'已複製：'+button.textContent.replace('複製',''):'無法自動複製，請長按欄位並選擇複製。';});
+el(field.id==='phoneCode'?'codeStatus':'status').textContent=copied?'已複製：'+button.textContent.replace('複製',''):'無法自動複製，請長按欄位並選擇複製。';});
 el('hide').onclick=()=>{['base','template','key0','key1','key2'].forEach(id=>el(id).value='');el('settings').hidden=true;el('status').textContent='已隱藏。需要時可再開啟同一組設定。';};
-<\/script></body></html>`);
+<\/script></body></html>`).addMetaTag('viewport', 'width=device-width,initial-scale=1');
 }
 
 'use strict';
