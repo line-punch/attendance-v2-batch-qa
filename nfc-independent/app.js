@@ -23,11 +23,12 @@
     REQUEST_CONFLICT: '原請求內容不一致，請找管理者確認。',
     NOT_FOUND: '尚未查到原請求，可以按同筆重試。',
     RESULT_UNKNOWN: '結果尚待查核，請查原本那一筆。',
+    FEATURE_DISABLED: 'NFC 備援尚未開放，請洽管理者。',
+    SITE_ASSIGNMENT_REQUIRED: '這張卡的公司地點設定待管理者確認。',
     SERVICE_UNAVAILABLE: '打卡服務目前無法回覆，請稍後查核。'
   };
   let rpc, credential, profile, grant, pending, busy = false;
-  let adminCredential, enrollment;
-  let issuedCode;
+  let enrollment;
   let queuedProof;
   function readScan() {
     const params = new URLSearchParams(location.hash.slice(1));
@@ -36,19 +37,18 @@
     return {tagId: params.get('t'), e: params.get('e'), c: params.get('c')};
   }
   let proof = readScan();
-  function show(message) { $('status').textContent = message; }
+  function show(message) { $('status').textContent = message; $('status').scrollIntoView?.({behavior:'smooth',block:'nearest'}); }
   function errorMessage(result) { return messages[result?.code] || '服務尚未完成確認，請稍後重試。'; }
   function render() {
     $('enroll').hidden = !!profile;
     $('clock').hidden = !profile;
     $('register').disabled = busy || !rpc;
-    $('ownerIssue').disabled = busy || !rpc;
-    $('useIssued').disabled = busy;
     $('scan').disabled = busy || !proof || !!pending || !rpc;
     $('lookup').hidden = !pending;
     $('lookup').disabled = busy;
     if (!profile) return;
     $('name').textContent = profile.name;
+    $('company').textContent = profile.company;
     $('date').textContent = profile.date.replaceAll('-', '/');
     $('shiftLabel').hidden = $('shift').hidden = !profile.shiftEligible;
     if (profile.todayShift) $('shift').value = profile.todayShift;
@@ -80,7 +80,7 @@
   async function refresh() {
     const result = await call('PROFILE', {});
     if (!result.ok) {
-      profile = null;
+      if (['AUTH_REQUIRED','EMPLOYEE_DISABLED'].includes(result.code)) profile = null;
       show(errorMessage(result));
       return false;
     }
@@ -88,27 +88,31 @@
     return true;
   }
   function remember() {
-    if (pending) sessionStorage.setItem('yc-nfc-pending', JSON.stringify(pending));
-    else sessionStorage.removeItem('yc-nfc-pending');
+    if (pending) sessionStorage.setItem('yc-nfc-staff-pending', JSON.stringify(pending));
+    else sessionStorage.removeItem('yc-nfc-staff-pending');
   }
   async function success(result) {
     if (!result?.requestId || result.requestId !== pending?.requestId || result.employeeId !== profile?.employeeId || result.source !== 'NFC') {
       show('回覆仍待確認，請查原本那一筆。'); return;
     }
-    pending = null; grant = null; proof = null; remember();
+    grant = null; proof = null;
+    if (result.exportProjection !== 'PENDING') pending = null;
+    remember();
     await refresh();
-    show('已保存測試打卡\n' + result.date + ' ' + result.time + '　' + (result.type === '返回' ? '中途返回' : result.type));
-    $('lookup').textContent = '查核原本那一筆';
+    const note = result.exportProjection === 'PENDING' ? '\n打卡已保存，雲端出勤表顯示待更新。請按下方按鈕查核原單。' : '';
+    show('已保存打卡\n' + result.date + ' ' + result.time + '　' + (result.type === '返回' ? '中途返回' : result.type) + note);
+    $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';
   }
   $('register').addEventListener('click', () => operation(async () => {
     const code = $('code').value.trim();
+    document.activeElement?.blur?.();
     if (!/^[a-f0-9]{64}$/i.test(code)) throw Error('請貼上管理者提供的完整設定碼。');
     if (!enrollment) {
       const keyHex = NfcAuth.random(32);
       credential = {deviceId: NfcAuth.random(24), key: await NfcAuth.importKey(keyHex)};
       // Save the non-exportable key before submitting so a lost reply remains recoverable.
       await NfcAuth.save(credential);
-      enrollment = {requestId: NfcAuth.random(16), args: {code, keyHex}};
+      enrollment = {requestId: 'V2_NFC_' + NfcAuth.random(16), args: {code, keyHex}};
     }
     show('正在登記手機……');
     const result = await call('ENROLL', enrollment.args, enrollment.requestId);
@@ -121,7 +125,7 @@
   }));
   $('scan').addEventListener('click', () => operation(async () => {
     if (!proof) throw Error('請先感應卡片。');
-    const original = {requestId: NfcAuth.random(16), operation: 'CLAIM', args: {...proof}};
+    const original = {requestId: 'V2_NFC_' + NfcAuth.random(16), operation: 'CLAIM', args: {...proof}};
     pending = original; remember();
     show('正在驗證這次感應……');
     const result = await call('CLAIM', original.args, original.requestId);
@@ -134,7 +138,7 @@
     const args = {grantId: grant.grantId, type: button.dataset.type, expectedDate: profile.date};
     if (profile.shiftEligible && $('shift').value) args.shiftCode = $('shift').value;
     if (profile.shiftEligible && !args.shiftCode) throw Error(messages.SHIFT_REQUIRED);
-    pending = {requestId: NfcAuth.random(16), operation: 'PUNCH', args}; remember();
+    pending = {requestId: 'V2_NFC_' + NfcAuth.random(16), operation: 'PUNCH', args}; remember();
     show('正在確認打卡，請稍候……');
     const result = await call('PUNCH', args, pending.requestId);
     if (result.ok) await success(result.result);
@@ -158,69 +162,14 @@
     else if (result.code === 'NOT_FOUND') { retryOriginal = true; $('lookup').textContent = '同筆重試'; show('尚未查到保存紀錄，可按「同筆重試」送出原請求。'); }
     else show(errorMessage(result));
   }));
-  $('generate').addEventListener('click', () => {
-    $('adminKey').value = NfcAuth.random(32);
-    adminCredential = null;
-    show('初始管理金鑰已產生，請由管理者完成測試服務設定。');
-  });
-  $('ownerIssue').addEventListener('click', () => operation(async () => {
-    if (!rpc) throw Error('測試服務尚未設定。');
-    show('正在確認管理者身分並產生設定碼……');
-    const result = await rpc({operation: 'OWNER_ISSUE', requestId: NfcAuth.random(16)});
-    if (!result.ok) throw Error(result.code === 'OWNER_REQUIRED' ? '請由詠晨 Google 帳號的管理者產生設定碼。員工日常打卡使用手機憑證。' : errorMessage(result));
-    issuedCode = result.result.code;
-    $('issued').textContent = 'TEST001 設定碼，有效 10 分鐘\n' + issuedCode;
-    $('useIssued').hidden = false;
-    show('已產生一次性測試設定碼。');
-  }));
-  $('useIssued').addEventListener('click', () => {
-    if (!issuedCode || busy) return;
-    $('code').value = issuedCode;
-    $('issued').textContent = '';
-    $('useIssued').hidden = true;
-    issuedCode = null;
-    $('register').click();
-  });
-  async function admin() {
-    const value = $('adminKey').value.trim();
-    if (value) {
-      if (!/^[a-f0-9]{64}$/i.test(value)) throw Error('管理金鑰格式不完整。');
-      adminCredential = {deviceId: 'NFC_TEST_ADMIN_20261217', key: await NfcAuth.importKey(value)};
-      $('adminKey').value = '';
-    }
-    if (!adminCredential) throw Error('請先輸入測試管理金鑰。');
-    return adminCredential;
-  }
-  $('issue').addEventListener('click', () => operation(async () => {
-    const identity = await admin(), code = NfcAuth.random(32);
-    const result = await call('ISSUE', {employeeId: 'TEST001', codeHash: await NfcAuth.sha256(code)}, undefined, identity);
-    if (!result.ok) throw Error(errorMessage(result));
-    $('issued').textContent = 'TEST001 設定碼，有效 10 分鐘\n' + code;
-    show('已產生一次性測試設定碼。');
-  }));
-  $('devices').addEventListener('click', () => operation(async () => {
-    const result = await call('DEVICES', {}, undefined, await admin());
-    if (!result.ok) throw Error(errorMessage(result));
-    $('deviceList').replaceChildren();
-    for (const device of result.result) {
-      const item = document.createElement('p');
-      item.textContent = device.employeeId + ' · ' + (device.active ? '啟用' : '停用') + '\n' + device.deviceId;
-      const revoke = document.createElement('button'); revoke.textContent = '撤銷這支手機'; revoke.disabled = !device.active;
-      revoke.addEventListener('click', () => operation(async () => {
-        const saved = await call('REVOKE', {deviceId: device.deviceId}, undefined, await admin());
-        if (!saved.ok) throw Error(errorMessage(saved));
-        revoke.disabled = true; show('已撤銷這支手機的測試憑證。');
-      }));
-      item.append(revoke); $('deviceList').append(item);
-    }
-  }));
+  $('ownerLink').href = window.NFC_OWNER_URL || '#';
   try {
     credential = await NfcAuth.load();
-    const old = sessionStorage.getItem('yc-nfc-pending');
+    const old = sessionStorage.getItem('yc-nfc-staff-pending');
     if (old) pending = JSON.parse(old);
     rpc = NfcTransport(window.NFC_TEST_ENDPOINT);
     if (credential && await refresh()) show(pending ? '有一筆結果待確認，請先查核。' : proof ? '已讀到感應資料，請按「確認這次感應」。' : '請感應公司 NFC 卡。');
-    else if (!credential) show('請先完成這支手機的測試登記。');
+    else if (!credential) show('請先完成這支手機的登記。');
   } catch (error) { show(error.message); }
   render();
   document.addEventListener('visibilitychange', () => {

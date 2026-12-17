@@ -4,7 +4,7 @@ const root=path.join(__dirname,'..');
 function build(target,endpoint=''){
  if(endpoint&&!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint))throw Error('ENDPOINT_INVALID');
  fs.mkdirSync(target,{recursive:true});
- const read=name=>fs.readFileSync(path.join(root,name),'utf8');
+ const read=name=>fs.readFileSync(path.join(root,'integration/prototype-frontend-v5',name),'utf8');
  const write=(name,text)=>fs.writeFileSync(path.join(target,name),text);
  for(const file of ['protocol.js','transport.js'])write(file,read(file).replaceAll('測試服務尚未設定。','NFC 備援尚未開放，請洽管理者。'));
  write('auth.js',read('auth.js').replace('yc-nfc-independent-test','yc-nfc-staff-v1'));
@@ -33,4 +33,4 @@ function build(target,endpoint=''){
  new vm.Script(app);write('app.js',app);
 }
 module.exports={build};
-if(require.main===module){const [target=path.join(__dirname,'frontend-candidate'),endpoint='']=process.argv.slice(2);build(target,endpoint);console.log(JSON.stringify({output:path.resolve(target),formalEndpointConfigured:!!endpoint,notActivated:true}));}
+if(require.main===module){const [target=path.join(__dirname,'frontend-candidate'),endpoint='']=process.argv.slice(2);build(target,endpoint);console.log(JSON.stringify({output:path.resolve(target),formalEndpointConfigured:!!endpoint,buildOnly:true}));}

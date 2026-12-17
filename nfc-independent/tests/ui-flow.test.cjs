@@ -32,7 +32,7 @@ async function page(initialPending) {
       throw Error('Unexpected network operation');
     }
   });
-  await vm.runInContext(fs.readFileSync(path.join(__dirname, '..', 'app.js'), 'utf8'), sandbox);
+  await vm.runInContext(fs.readFileSync(path.join(__dirname, '../integration/prototype-frontend-v5/app.js'), 'utf8'), sandbox);
   return {nodes, calls, storage, element, async scan() {
     location.hash = '#t=T01&e=81F4ACFD08B3D3F384159C93821052D1&c=3FF600FB7F6909DC';
     events.get('hashchange')();

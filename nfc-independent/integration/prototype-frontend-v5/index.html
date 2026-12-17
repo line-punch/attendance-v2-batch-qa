@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>YC/YT NFC 備援打卡測試</title>
+  <link rel="stylesheet" href="style.css?v=20261217-4">
+  <script defer src="config.js?v=20261217-4"></script>
+  <script defer src="protocol.js?v=20261217-4"></script>
+  <script defer src="auth.js?v=20261217-4"></script>
+  <script defer src="transport.js?v=20261217-4"></script>
+  <script defer src="app.js?v=20261217-4"></script>
+</head>
+<body>
+  <main>
+    <header><p>YC/YT 員工系統</p><h1>NFC 備援打卡</h1><p class="notice">測試版 · 使用測試員工與測試紀錄</p></header>
+    <p id="status" role="status" aria-live="polite">正在開啟……</p>
+    <section id="enroll" hidden>
+      <h2>登記這支手機</h2>
+      <p>請管理者現場確認身分，提供一次性設定碼。</p>
+      <label for="code">設定碼</label><input id="code" autocomplete="off" spellcheck="false">
+      <button id="register">完成登記</button>
+    </section>
+    <section id="clock" hidden>
+      <h2 id="name"></h2><p id="date"></p>
+      <button id="scan" disabled>確認這次感應</button>
+      <label id="shiftLabel" for="shift" hidden>上班班別</label>
+      <select id="shift" hidden><option value="">請選擇班別</option><option value="STANDARD">一般班</option><option value="EARLY">早班</option></select>
+      <div class="buttons">
+        <button class="punch" data-type="上班" disabled>上班</button>
+        <button class="punch" data-type="下班" disabled>下班</button>
+        <button class="punch secondary" data-type="中途離開" disabled>中途離開</button>
+        <button class="punch secondary" data-type="返回" disabled>中途返回</button>
+      </div>
+      <button id="lookup" hidden>查核原本那一筆</button>
+    </section>
+    <details id="admin"><summary>管理者設定</summary>
+      <button id="ownerIssue">用管理者 Google 身分產生設定碼</button>
+      <button id="useIssued" hidden>在這支手機登記測試員工</button>
+      <label for="adminKey">測試管理金鑰</label><input id="adminKey" type="password" autocomplete="off">
+      <button id="generate">產生初始管理金鑰</button>
+      <button id="issue">產生 TEST001 設定碼</button>
+      <output id="issued"></output>
+      <button id="devices">查詢已登記手機</button><div id="deviceList"></div>
+    </details>
+  </main>
+</body>
+</html>

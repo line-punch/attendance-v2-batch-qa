@@ -1,6 +1,6 @@
 'use strict';
 window.NfcTransport = function (endpoint) {
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)) throw Error('測試服務尚未設定。');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)) throw Error('NFC 備援尚未開放，請洽管理者。');
   const channel = NfcAuth.random(24), pending = new Map();
   let bridge, bridgeOrigin;
   const frame = document.createElement('iframe');

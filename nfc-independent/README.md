@@ -1,3 +1,9 @@
+# NFC 正式備援打卡（本人限定試用）
+
+目前原卡片網址已切換至正式員工36版服務，只允許李思慧（777777）以管理者一次性設定碼登記手機；NFC與LINE/GPS共用原正式出勤表。CARD01供詠晨新莊／昱鈦新莊共用，NFC不讀GPS，原GPS仍50公尺。管理者讀取端34、唯讀維護35。正式手機登記及第一筆真實出勤仍待使用者操作，沒有新增測試用的正式出勤。完整切換狀態見[integration/CUTOVER_STATUS.md](integration/CUTOVER_STATUS.md)。
+
+以下保留測試原型的實作與驗證沿革，原型前端位於integration/prototype-frontend-v5，不能據此判斷正式開關狀態。
+
 # NFC 獨立備援隔離測試
 
 版本 `nfc-independent-test-20261217-1`。前端與身分驗證使用瀏覽器及自己的員工憑證，伺服器不呼叫 LINE 或 GPS。
