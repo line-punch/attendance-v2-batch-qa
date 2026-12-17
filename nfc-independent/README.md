@@ -20,7 +20,7 @@
 ## 執行測試與打包
 
 ```bash
-node --test tests/nfc.test.cjs
+node --test tests/*.test.cjs
 node build.cjs
 ```
 
@@ -32,11 +32,13 @@ node build.cjs
 
 ## 已確認與待驗證
 
-18 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線，以及重複、冒用、撤銷、逾時和跨日。
+21 組 Node 測試通過，含 NIST CMAC 向量、NXP 官方 SUN 範例、100 組隨機 AES／OpenSSL 對照、80 組現行打卡規則對照、瀏覽器 Web Crypto 不可匯出金鑰及簽章相容、Apps Script 儲存適配器鎖定／讀回／寫後斷線、傳輸欄位排序變更，以及重複、冒用、撤銷、逾時和跨日。另含沿用舊頁面的新感應，以及待查原單期間讀到新卡片的 UI 回歸。
 
 瀏覽器連線、iPhone 登記保存、實體卡片安全設定及真實感應尚需實測。官方樣本只證明演算法，不能視為實體卡片測試。
 
-已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。Google 授權與測試資料檔初始化已完成，已部署僅擁有者可存取的第 1 版，前端 `config.js` 已接上這個私有測試網址。開放未登入 Google 的存取被自動審核擋下，等待使用者明確同意後再變更。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
+已建立 Apps Script 專案 `YC_NFC_INDEPENDENT_TEST_20261217`，指令碼 ID `17N_UANSC_URfkOe0GW85Kxk7kwdYopjRrzV4YKuvLjTKcNcfFjJ46TCf`。Google 授權與測試資料檔初始化已完成。使用者明確同意後，已開放所有人存取，無 Cookie 的獨立 HTTP GET 回傳 200，未要求 Google 登入。第 2 版另提供僅驗證過的 Google 擁有者可以使用的發碼功能，匿名或其他 Google 帳號會遭拒絕。員工日常操作使用獨立手機憑證。已設定的卡片參數為公開 NXP 官方樣本，實體卡片尚未設定。
+
+瀏覽器已完成一次性設定碼、手機登記與重新開頁後的獨立身分辨識。實測發現 google.script.run 的物件欄位排序可能改變簽章訊息，因此瀏覽器與後端現在共用 `protocol.js` 的遞迴排序格式，請將同版前端和後端一起更新。舊流水及手機憑證保留。
 
 `nfcSmokeTestOwner` 僅供擁有者在編輯器執行一次雲端核對。使用官方樣本驗證、測試員工及私有測試流水，結束時撤銷測試手機。保留保存結果供重複執行查閱，不重複寫入。
 

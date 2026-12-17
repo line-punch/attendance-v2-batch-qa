@@ -30,7 +30,7 @@ window.NfcAuth = (function () {
   }
   async function signed(credential, operation, args, requestId = random(16)) {
     const request = {v: 1, deviceId: credential.deviceId, requestId, operation, args, issuedAt: Date.now()};
-    const message = JSON.stringify([1, request.deviceId, request.requestId, operation, args, request.issuedAt]);
+    const message = NfcProtocol.canonical(request);
     request.signature = hex(new Uint8Array(await crypto.subtle.sign('HMAC', credential.key, encoder.encode(message))));
     return request;
   }

@@ -8,7 +8,7 @@ var NfcService = (function () {
     if (!object || typeof object !== 'object' || Array.isArray(object) || Object.keys(object).some(key => !names.includes(key))) fail('INVALID_INPUT');
   }
   function canonical(request) {
-    return JSON.stringify([1, request.deviceId, request.requestId, request.operation, request.args, request.issuedAt]);
+    return NfcProtocol.canonical(request);
   }
   function fold(events) {
     const state = {devices: {}, codes: {}, grants: {}, counters: {}, requests: {}, clocks: []};
@@ -80,9 +80,11 @@ var NfcService = (function () {
           if (!employee || employee.active !== true) fail('EMPLOYEE_DISABLED');
         }
         const previous = state.requests[request.requestId];
-        const fingerprint = crypto.sha256(JSON.stringify([request.deviceId, request.operation, request.args]));
+        const message = [request.deviceId, request.operation, request.args];
+        const fingerprint = crypto.sha256(NfcProtocol.stable(message));
         if (previous) {
-          if (previous.owner !== request.deviceId || previous.fingerprint !== fingerprint) fail('REQUEST_CONFLICT');
+          const legacyFingerprint = crypto.sha256(JSON.stringify(message));
+          if (previous.owner !== request.deviceId || ![fingerprint, legacyFingerprint].includes(previous.fingerprint)) fail('REQUEST_CONFLICT');
           return {ok: true, duplicate: true, result: receipt(previous)};
         }
         function append(kind, data) {

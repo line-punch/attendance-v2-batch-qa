@@ -7,7 +7,7 @@ const vm = require('node:vm');
 const path = require('node:path');
 const root = path.join(__dirname, '..');
 const context = vm.createContext({sjcl: {cipher: {}, exception: {invalid: Error}}});
-for (const name of ['server/vendor/aes.js', 'server/crypto.js', 'server/clock-policy.js', 'server/service.js']) {
+for (const name of ['protocol.js', 'server/vendor/aes.js', 'server/crypto.js', 'server/clock-policy.js', 'server/service.js']) {
   vm.runInContext(fs.readFileSync(path.join(root, name), 'utf8'), context);
 }
 const {NfcCrypto: tagCrypto, NfcClockPolicy: policy, NfcService: service} = context;
@@ -48,6 +48,7 @@ function harness() {
     const admin = ['ISSUE', 'DEVICES', 'REVOKE'].includes(operation);
     const request = {v: 1, deviceId: options.deviceId || (admin ? adminId : deviceId), requestId: options.requestId || 'request_' + String(++number).padStart(16, '0'), operation, args, issuedAt: epoch};
     request.signature = hmac(options.key || (admin ? adminKey : deviceKey), service.canonical(request));
+    if (options.reorder) request.args = Object.fromEntries(Object.entries(args).reverse());
     return api.handle(request);
   }
   function enroll(options = {}) {
@@ -93,6 +94,15 @@ test('enrollment has no LINE or GPS dependency and exposes no secret', () => {
   assert.equal(JSON.stringify(result).includes(deviceKey), false);
   assert.equal(JSON.stringify(h.call('DEVICES')).includes(deviceKey), false);
   assert.equal(h.call('PROFILE', {}, {key: 'ff'.repeat(32)}).code, 'AUTH_REQUIRED');
+});
+test('transport member reordering preserves signatures and idempotent retries', () => {
+  const h = harness(); h.enroll();
+  const scan = h.call('CLAIM', proof(1), {reorder: true}); assert.equal(scan.ok, true);
+  const args = {grantId: scan.result.grantId, type: '上班', expectedDate: '2026-12-17'};
+  const options = {requestId: 'ordered_request_0001', reorder: true};
+  assert.equal(h.call('PUNCH', args, options).ok, true);
+  assert.equal(h.call('PUNCH', args, {...options, reorder: false}).duplicate, true);
+  assert.equal(h.events.filter(event => event.kind === 'PUNCH').length, 1);
 });
 test('one-time enrollment code cannot enroll a second phone', () => {
   const h = harness(), code = h.enroll();
@@ -197,6 +207,7 @@ test('official runtime policy and NFC policy agree on sequence and shift matrix'
 
 test('browser Web Crypto creates a non-exportable credential and compatible signatures', async () => {
   const browser = vm.createContext({window: {}, TextEncoder, crypto: crypto.webcrypto});
+  vm.runInContext(fs.readFileSync(path.join(root, 'protocol.js'), 'utf8'), browser);
   vm.runInContext(fs.readFileSync(path.join(root, 'auth.js'), 'utf8'), browser);
   const auth = browser.window.NfcAuth, key = await auth.importKey(deviceKey);
   assert.equal(key.extractable, false);
