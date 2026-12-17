@@ -1779,6 +1779,7 @@ function staffProjectSavedClock_(cfg,book,id){
   cfg._clockProjectionCommitted=id;return {single:true,normal:1};
  },cfg._clockTiming);
 }
+var PropertiesService={getScriptProperties:function(){return smokeProps;}};
 var sjcl={cipher:{},exception:{invalid:function(message){this.message=message;}}};
 'use strict';
 var NfcProtocol = (function () {
