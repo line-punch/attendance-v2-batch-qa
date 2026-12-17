@@ -33,7 +33,7 @@ function runNfcFormalCloudSmoke_(){
   staffNormal_=function(cfg,book){var base=nativeNormal(cfg,book);return {read:base.read,transaction:function(fn){return base.transaction(function(tx){var wrapped=Object.assign({},tx,{create:function(row){tx.create(row);if(loseNextNfcWrite&&row.source==='NFC'){loseNextNfcWrite=false;throw Error('SIMULATED_REPLY_LOSS_AFTER_DURABLE_WRITE');}}});return fn(wrapped);});}};};
   var phones={},serial=0;
   function request(employeeId,operation,args,requestId){var phone=phones[employeeId],r={v:1,deviceId:phone.id,requestId:requestId||'V2_NFC_'+String(++serial).padStart(32,'0'),operation:operation,args:args||{},issuedAt:Date.now()};r.signature=staffNfcSign_(phone.key,NfcUnifiedService.canonical(r));return nfcCall(r);}
-  function requireOk(label,reply){check(label,!!reply&&reply.ok===true);return reply.result;}
+  function requireOk(label,reply){if(!reply||!reply.ok)throw Error('SMOKE_FAILED:'+label+':'+(reply&&reply.code||'NO_REPLY'));check(label,true);return reply.result;}
   function enroll(employeeId,number){var nonce=String(number).repeat(32),code=requireOk('owner-code-'+number,nfcOwnerIssueCode(employeeId,nonce)).code;phones[employeeId]={id:'SMOKE_DEVICE_'+String(number).repeat(24),key:String(number+2).repeat(64)};requireOk('native-enroll-'+number,request(employeeId,'ENROLL',{code:code,keyHex:phones[employeeId].key}));}
   function proof(counter){var config=staffNfcConfig_((function(){var cfg=staffSettings_();cfg._clockRequestMemo=true;return cfg;})()),tag=config.tags.SMOKE_SHARED;
     var bytes=[counter&255,(counter>>>8)&255,(counter>>>16)&255],plain=[199].concat(NfcCrypto.bytes(tag.uid,7),bytes,[0,0,0,0,0]);

@@ -762,7 +762,7 @@ function nfcFormalCandidateSmokeOwner(){
 var active=Session.getActiveUser().getEmail();if(!active||active!==Session.getEffectiveUser().getEmail())throw Error('OWNER_REQUIRED');
 var outerSmokeProperties=PropertiesService.getScriptProperties(),previous=outerSmokeProperties.getProperty('NFC_FORMAL_SMOKE_RESULT');if(previous){console.log(previous);return;}
 var smokeEpoch=Date.now();function advanceSmokeTime(ms){smokeEpoch+=ms;}var NativeDate=Date;
-class SmokeDate extends NativeDate{constructor(...args){super(...(args.length?args:[smokeEpoch]));}static now(){return smokeEpoch;}}
+function SmokeDate(...args){return args.length?new NativeDate(...args):new NativeDate(smokeEpoch);}SmokeDate.now=function(){return smokeEpoch;};SmokeDate.parse=NativeDate.parse;SmokeDate.UTC=NativeDate.UTC;SmokeDate.prototype=NativeDate.prototype;
 var result=(function(Date){
 var V2StaffUnifiedViews=(function(){var module={exports:{}};
 'use strict';
@@ -2382,7 +2382,7 @@ var NfcUnifiedService = (function () {
     }
     return {handle(request) {
       try { return run(request); }
-      catch (error) {
+      catch (error) {if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));
         const code = error.code || (NfcClockPolicy.errors.includes(error.message) ? error.message : 'RESULT_UNKNOWN');
         return {ok: false, code};
       }
@@ -2505,13 +2505,13 @@ function nfcCall(request) {
       catch(_){result.result.exportProjection='PENDING';}
     }
     return result;
-  } catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}
+  } catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function nfcOwnerRoster() {
   if(!staffNfcOwner_())return {ok:false,code:'OWNER_REQUIRED'};
   try {var cfg=staffSettings_();cfg._clockRequestMemo=true;var config=staffNfcConfig_(cfg);
     return {ok:true,result:{enabled:staffNfcEnabled_(cfg),employees:config.pilotEmployeeIds.map(function(id){var e=config.employees[id];return {employeeId:id,name:e.name,company:e.company};})}};
-  }catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}
+  }catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function nfcOwnerIssueCode(employeeId,requestId) {
   if(!staffNfcOwner_())return {ok:false,code:'OWNER_REQUIRED'};
@@ -2523,7 +2523,7 @@ function nfcOwnerIssueCode(employeeId,requestId) {
     var request={v:1,deviceId:config.adminId,requestId:'V2_NFC_OWNER_'+requestId,operation:'ISSUE',args:{employeeId:employeeId,codeHash:staffNfcHash_(code)},issuedAt:Date.now()};
     request.signature=staffNfcSign_(config.adminKey,NfcUnifiedService.canonical(request));
     var result=nfcCall(request);return result.ok?{ok:true,result:{code:code,employeeId:employeeId}}:result;
-  }catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}
+  }catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function nfcOwnerDevices() {
   if(!staffNfcOwner_())return {ok:false,code:'OWNER_REQUIRED'};
@@ -2538,7 +2538,7 @@ function staffNfcOwnerOperation_(operation,args) {
   try {var cfg=staffSettings_();cfg._clockRequestMemo=true;var config=staffNfcConfig_(cfg);
     var request={v:1,deviceId:config.adminId,requestId:'V2_NFC_OWNER_'+Utilities.getUuid().replace(/-/g,''),operation:operation,args:args,issuedAt:Date.now()};
     request.signature=staffNfcSign_(config.adminKey,NfcUnifiedService.canonical(request));return nfcCall(request);
-  }catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}
+  }catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function staffNfcPrepareOwner() {
   if(!staffNfcOwner_())throw Error('OWNER_REQUIRED');
@@ -2597,7 +2597,7 @@ function runNfcFormalCloudSmoke_(){
   staffNormal_=function(cfg,book){var base=nativeNormal(cfg,book);return {read:base.read,transaction:function(fn){return base.transaction(function(tx){var wrapped=Object.assign({},tx,{create:function(row){tx.create(row);if(loseNextNfcWrite&&row.source==='NFC'){loseNextNfcWrite=false;throw Error('SIMULATED_REPLY_LOSS_AFTER_DURABLE_WRITE');}}});return fn(wrapped);});}};};
   var phones={},serial=0;
   function request(employeeId,operation,args,requestId){var phone=phones[employeeId],r={v:1,deviceId:phone.id,requestId:requestId||'V2_NFC_'+String(++serial).padStart(32,'0'),operation:operation,args:args||{},issuedAt:Date.now()};r.signature=staffNfcSign_(phone.key,NfcUnifiedService.canonical(r));return nfcCall(r);}
-  function requireOk(label,reply){check(label,!!reply&&reply.ok===true);return reply.result;}
+  function requireOk(label,reply){if(!reply||!reply.ok)throw Error('SMOKE_FAILED:'+label+':'+(reply&&reply.code||'NO_REPLY'));check(label,true);return reply.result;}
   function enroll(employeeId,number){var nonce=String(number).repeat(32),code=requireOk('owner-code-'+number,nfcOwnerIssueCode(employeeId,nonce)).code;phones[employeeId]={id:'SMOKE_DEVICE_'+String(number).repeat(24),key:String(number+2).repeat(64)};requireOk('native-enroll-'+number,request(employeeId,'ENROLL',{code:code,keyHex:phones[employeeId].key}));}
   function proof(counter){var config=staffNfcConfig_((function(){var cfg=staffSettings_();cfg._clockRequestMemo=true;return cfg;})()),tag=config.tags.SMOKE_SHARED;
     var bytes=[counter&255,(counter>>>8)&255,(counter>>>16)&255],plain=[199].concat(NfcCrypto.bytes(tag.uid,7),bytes,[0,0,0,0,0]);

@@ -13,10 +13,10 @@ let code=`function nfcFormalCandidateSmokeOwner(){
 var active=Session.getActiveUser().getEmail();if(!active||active!==Session.getEffectiveUser().getEmail())throw Error('OWNER_REQUIRED');
 var outerSmokeProperties=PropertiesService.getScriptProperties(),previous=outerSmokeProperties.getProperty('NFC_FORMAL_SMOKE_RESULT');if(previous){console.log(previous);return;}
 var smokeEpoch=Date.now();function advanceSmokeTime(ms){smokeEpoch+=ms;}var NativeDate=Date;
-class SmokeDate extends NativeDate{constructor(...args){super(...(args.length?args:[smokeEpoch]));}static now(){return smokeEpoch;}}
+function SmokeDate(...args){return args.length?new NativeDate(...args):new NativeDate(smokeEpoch);}SmokeDate.now=function(){return smokeEpoch;};SmokeDate.parse=NativeDate.parse;SmokeDate.UTC=NativeDate.UTC;SmokeDate.prototype=NativeDate.prototype;
 var result=(function(Date){\n`;
 code+=pure+'\n'+functions.map(extract).join('\n')+'\nvar sjcl={cipher:{},exception:{invalid:function(message){this.message=message;}}};\n';
-code+=modules.map(file=>fs.readFileSync(path.join(root,file),'utf8')).join('\n')+'\n'+fs.readFileSync(path.join(__dirname,'cloud-smoke-harness.js'),'utf8');
+code+=modules.map(file=>{let source=fs.readFileSync(path.join(root,file),'utf8');if(file==='integration/gas-adapter.js')source=source.replaceAll("catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}","catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}");if(file==='integration/unified-service.js')source=source.replace("catch (error) {","catch (error) {if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));");return source;}).join('\n')+'\n'+fs.readFileSync(path.join(__dirname,'cloud-smoke-harness.js'),'utf8');
 code+='\nreturn runNfcFormalCloudSmoke_();})(SmokeDate);\nouterSmokeProperties.setProperty("NFC_FORMAL_SMOKE_RESULT",JSON.stringify(result));console.log(JSON.stringify(result));\n}\n';
 new vm.Script(code);
 // Full production source and its employee-specific audited constants are never
