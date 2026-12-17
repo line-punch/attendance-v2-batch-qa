@@ -571,6 +571,23 @@ function nfcCall(request) {
     return service.handle(request);
   } catch (_) { return {ok: false, code: 'SERVICE_UNAVAILABLE'}; }
 }
+function nfcOwnerIssueCode(requestId) {
+  var active = Session.getActiveUser().getEmail();
+  if (!active || active !== Session.getEffectiveUser().getEmail()) return {ok: false, code: 'OWNER_REQUIRED'};
+  if (!/^[a-f0-9]{32}$/.test(requestId || '')) return {ok: false, code: 'INVALID_INPUT'};
+  var config = nfcConfig_();
+  function sign(value) {
+    return NfcCrypto.hex(Utilities.computeHmacSha256Signature(Utilities.newBlob(value).getBytes(), NfcCrypto.bytes(config.adminKey, 32))).toLowerCase();
+  }
+  // A PRF keyed by the private random administrator key creates an unpredictable
+  // code. The browser's request ID makes an interrupted owner action idempotent.
+  var code = sign('owner-enrollment-' + requestId);
+  var request = {v: 1, deviceId: config.adminId, requestId: 'OWNER_' + requestId, operation: 'ISSUE', args: {employeeId: 'TEST001', codeHash: nfcHash_(code)}, issuedAt: Date.now()};
+  request.signature = sign(NfcService.canonical(request));
+  var result = nfcCall(request);
+  if (!result.ok) return result;
+  return {ok: true, result: {employeeId: 'TEST001', code: code}};
+}
 function doGet(event) {
   var channel = String(event.parameter.channel || '');
   if (!/^[a-f0-9]{48}$/.test(channel)) return HtmlService.createHtmlOutput('NFC 測試服務，請從專用打卡頁進入。');
@@ -580,8 +597,9 @@ function doGet(event) {
     'window.addEventListener("message",event=>{' +
     'if(event.origin!==origin||event.source!==window.top||!event.data||event.data.channel!==channel||event.data.kind!=="NFC_CALL")return;' +
     'const id=event.data.id;if(typeof id!=="string"||!/^[a-f0-9]{32}$/.test(id))return;' +
-    'google.script.run.withSuccessHandler(result=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result},origin))' +
-    '.withFailureHandler(()=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result:{ok:false,code:"SERVICE_UNAVAILABLE"}},origin)).nfcCall(event.data.request);' +
+    'const runner=google.script.run.withSuccessHandler(result=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result},origin))' +
+    '.withFailureHandler(()=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result:{ok:false,code:"SERVICE_UNAVAILABLE"}},origin));' +
+    'if(event.data.request&&event.data.request.operation==="OWNER_ISSUE")runner.nfcOwnerIssueCode(event.data.request.requestId);else runner.nfcCall(event.data.request);' +
     '});window.top.postMessage({kind:"NFC_READY",channel},origin);<\/script>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }

@@ -208,7 +208,7 @@ test('browser Web Crypto creates a non-exportable credential and compatible sign
 
 test('Apps Script adapter holds one lock, verifies saved rows and recovers after a lost write reply', () => {
   const rows = [['EVENT_ID', 'EVENT_JSON', 'SHA256']];
-  let locked = false, failFlush = false, count = 0;
+  let locked = false, failFlush = false, count = 0, activeOwner = '';
   const props = new Map([['NFC_MODE', 'ISOLATED_TEST'], ['NFC_TEST_BOOK', 'TEST_BOOK'], ['NFC_ADMIN_KEY', adminKey], ['NFC_TEST_TAGS', JSON.stringify({T01: defaultTag})]]);
   const sheet = {getLastColumn: () => 3, getLastRow: () => rows.length, getRange(row, column, rowCount, columnCount) {
     return {getValues: () => rows.slice(row - 1, row - 1 + rowCount).map(item => item.slice(column - 1, column - 1 + columnCount)),
@@ -219,6 +219,7 @@ test('Apps Script adapter holds one lock, verifies saved rows and recovers after
       }};
   }};
   const sandbox = vm.createContext({sjcl: {cipher: {}, exception: {invalid: Error}},
+    Session: {getActiveUser: () => ({getEmail: () => activeOwner}), getEffectiveUser: () => ({getEmail: () => 'owner@example.invalid'})},
     PropertiesService: {getScriptProperties: () => ({getProperty: key => props.get(key)})},
     SpreadsheetApp: {openById(id) {
       assert.equal(id, 'TEST_BOOK');
@@ -238,6 +239,17 @@ test('Apps Script adapter holds one lock, verifies saved rows and recovers after
     assert.equal(locked, false);
     return response;
   }
+  assert.equal(sandbox.nfcOwnerIssueCode('aa'.repeat(16)).code, 'OWNER_REQUIRED');
+  activeOwner = 'different@example.invalid';
+  assert.equal(sandbox.nfcOwnerIssueCode('aa'.repeat(16)).code, 'OWNER_REQUIRED');
+  activeOwner = 'owner@example.invalid';
+  const ownerIssued = sandbox.nfcOwnerIssueCode('aa'.repeat(16));
+  assert.equal(ownerIssued.ok, true);
+  assert.equal(ownerIssued.result.code.length, 64);
+  const priorRows = rows.length;
+  assert.equal(sandbox.nfcOwnerIssueCode('aa'.repeat(16)).result.code, ownerIssued.result.code);
+  assert.equal(rows.length, priorRows);
+  activeOwner = '';
   const code = '77'.repeat(32);
   assert.equal(call('ISSUE', {employeeId: 'TEST001', codeHash: digest(code)}, true).ok, true);
   assert.equal(call('ENROLL', {code, keyHex: deviceKey}).ok, true);

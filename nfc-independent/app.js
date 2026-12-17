@@ -27,6 +27,7 @@
   };
   let rpc, credential, profile, grant, pending, busy = false;
   let adminCredential, enrollment;
+  let issuedCode;
   const params = new URLSearchParams(location.hash.slice(1));
   let proof = params.has('t') ? {tagId: params.get('t'), e: params.get('e'), c: params.get('c')} : null;
   // Dynamic tag data stays out of page URLs and ordinary storage after opening.
@@ -146,6 +147,23 @@
     $('adminKey').value = NfcAuth.random(32);
     adminCredential = null;
     show('初始管理金鑰已產生，請由管理者完成測試服務設定。');
+  });
+  $('ownerIssue').addEventListener('click', () => operation(async () => {
+    if (!rpc) throw Error('測試服務尚未設定。');
+    const result = await rpc({operation: 'OWNER_ISSUE', requestId: NfcAuth.random(16)});
+    if (!result.ok) throw Error(result.code === 'OWNER_REQUIRED' ? '請由詠晨 Google 帳號的管理者產生設定碼。員工日常打卡使用手機憑證。' : errorMessage(result));
+    issuedCode = result.result.code;
+    $('issued').textContent = 'TEST001 設定碼，有效 10 分鐘\n' + issuedCode;
+    $('useIssued').hidden = false;
+    show('已產生一次性測試設定碼。');
+  }));
+  $('useIssued').addEventListener('click', () => {
+    if (!issuedCode || busy) return;
+    $('code').value = issuedCode;
+    $('issued').textContent = '';
+    $('useIssued').hidden = true;
+    issuedCode = null;
+    $('register').click();
   });
   async function admin() {
     const value = $('adminKey').value.trim();
