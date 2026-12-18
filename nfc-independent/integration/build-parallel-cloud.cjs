@@ -1,7 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {cloud}=require('./build-regression-cloud.cjs');
-function build(){
+function build({round=2}={}){
+ if(![1,2,3].includes(round))throw Error("ROUND_INVALID");
  const template=cloud();
  const start=template.indexOf('var result=(function(Date){');
  const tail=template.indexOf('function runNfcFormalCloudSmoke_(){');
@@ -61,7 +62,10 @@ function build(){
  `;
  context+=body+run+`\n})(SmokeDate);return result;\n}\n`;
  const runtime=fs.readFileSync(path.join(__dirname,'parallel-cloud-runtime.js'),'utf8');
- const out=context+'\n'+runtime;new vm.Script(out);return out;
+ let out=context+'\n'+runtime;
+ out=out.replace("catch (error) {if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));","catch (error) {trace.push({error:String(error.message),code:error.code||''});if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));");
+ if(round>1){out=out.replaceAll('NFC_PARALLEL_20261218','NFC_PARALLEL'+round+'_20261218').replaceAll('PARALLEL_DEVICE_','PARALLEL'+round+'_DEVICE_').replaceAll('2026-12-20T01:30:00Z',round===2?'2026-12-24T01:30:00Z':'2026-12-28T01:30:00Z').replace('counter=10+n*2','counter='+String(10+(round-1)*20)+'+n*2').replace("String(i+8).repeat(32)",JSON.stringify(round===2?'b'.repeat(30):'c'.repeat(30))+"+String(i+1).padStart(2,'0')");}
+ new vm.Script(out);return out;
 }
 module.exports={build};
 if(require.main===module){const target=path.join(__dirname,'NfcParallelCloudAudit.gs');fs.writeFileSync(target,build());console.log(JSON.stringify({target,ownerOnly:true,newBooks:false,realClockWrites:false}));}

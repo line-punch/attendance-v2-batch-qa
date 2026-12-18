@@ -10,7 +10,7 @@ function withMaintenance(source){
 const writer=`
  function correction(employeeId,date,edits,manuals){
   var cfg=staffSettings_();cfg._clockRequestMemo=true;staffTables_(cfg);
-  var sheet=smokeBook.getSheetByName('V2_出勤更正流水');if(!sheet){sheet=smokeBook.insertSheet('V2_出勤更正流水');sheet.getRange(1,1,1,8).setValues([STAFF_MAINT_HEADERS_]);}
+  var sheet=smokeBook.getSheetByName('V2_出勤更正流水');if(!sheet)sheet=smokeBook.insertSheet('V2_出勤更正流水');if(sheet.getLastRow()===0)sheet.getRange(1,1,1,8).setValues([STAFF_MAINT_HEADERS_]);
   var employee=cfg._clockRequestRoster.find(function(p){return p.employeeId===employeeId;}),audit=staffMaintAudit_(cfg,smokeBook,employeeId+'|'+date),prior=audit.latest.get(employeeId+'|'+date);
   var originals=staffMaintOriginals_(cfg,smokeBook,employee,date,prior),tx='V2_MTX_'+String(sheet.getLastRow()).padStart(32,'0'),revision='fixture_revision';
   var base={employee:employee,date:date,originals:originals,manuals:prior?prior.entry.manuals:[],now:new Date().toISOString(),revision:revision};
