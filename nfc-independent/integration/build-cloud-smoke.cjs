@@ -4,10 +4,10 @@ const {patchCompatibility}=require('./compatibility-patch.cjs');
 const [baseline,target]=process.argv.slice(2);if(!baseline||!target)throw Error('Usage: node build-cloud-smoke.cjs PRIVATE_BASELINE OUTPUT');
 const original=fs.readFileSync(baseline,'utf8');
 if(crypto.createHash('sha256').update(original.trim()).digest('hex')!=='db48dd92be72daea34de5ef49904326adf7508783596e5ba903f9e2a43aa8bd2')throw Error('BASELINE_CHANGED');
-const source=patchCompatibility(original),root=path.join(__dirname,'..');
+const source=require('./performance-patch.cjs').patch(patchCompatibility(original)),root=path.join(__dirname,'..');
 const pure=source.slice(source.indexOf('var V2StaffUnifiedViews='),source.indexOf('/** Separate staff release.'));
 function extract(name){const start=source.indexOf('function '+name+'(');if(start<0)throw Error('FUNCTION_MISSING:'+name);const rest=source.slice(start);const match=/\n(?:function|var) /g;match.lastIndex=1;const next=match.exec(rest);if(!next)throw Error('FUNCTION_END_MISSING:'+name);return rest.slice(0,next.index);}
-const functions=['staffCompanyCompatible_','staffBook_','staffSheet_','staffTables_','staffLock_','staffCanWrite_','staffCheckRow_','staffNormal_','staffLegacyClocks_','staffClockViewRowsEqual_','staffProjectBaseViews_','staffProjectionNormalizers_','staffProjectSavedClock_'];
+const functions=['staffCompanyCompatible_','staffBook_','staffSheet_','staffTables_','staffLock_','staffCanWrite_','staffCheckRow_','staffNormal_','staffLegacyClocks_','staffClockViewRowsEqual_','staffProjectBaseViews_','staffProjectionNormalizers_','staffProjectSavedClock_','staffSelectedRows_','staffClockScopedNormalRows_','staffDayMatches_','staffLegacyClocksDay_'];
 const modules=['protocol.js','server/vendor/aes.js','server/crypto.js','server/clock-policy.js','integration/shared-sites.js','integration/record-evidence.js','integration/shared-store.js','integration/unified-service.js','integration/projection.js','integration/owner-page.js','integration/gas-adapter.js'];
 let code=`function nfcFormalCandidateSmokeOwner(){
 var active=Session.getActiveUser().getEmail();if(!active||active!==Session.getEffectiveUser().getEmail())throw Error('OWNER_REQUIRED');

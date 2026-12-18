@@ -36,6 +36,7 @@ function staffNfcJournal_(cfg) {
     return values.map(function(row){if(staffNfcHash_(row[1])!==row[2])throw Error('NFC_JOURNAL_INTEGRITY');var event=JSON.parse(row[1]);if(event.id!==row[0])throw Error('NFC_JOURNAL_INTEGRITY');return event;});
   },append:function(event){
     if(!staffNfcEnabled_(cfg))throw Error('NFC_DISABLED');
+    if(event.kind==='CLAIM')staffNfcAssertReadDay_(cfg);
     var serialized=JSON.stringify(event);if(serialized.length>30000)throw Error('NFC_EVENT_TOO_LARGE');
     var at=sheet.getLastRow()+1,row=[event.id,serialized,staffNfcHash_(serialized)];
     sheet.getRange(at,1,1,3).setNumberFormat('@').setValues([row]);SpreadsheetApp.flush();
@@ -47,9 +48,12 @@ function nfcCall(request) {
     if(!request||JSON.stringify(request).length>8192)throw Error('NFC_REQUEST_INVALID');
     var cfg=staffSettings_();if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};
     cfg._clockRequestMemo=true;cfg._clockTiming={};
+    if(['PROFILE','CLAIM','PUNCH','LOOKUP'].indexOf(request.operation)>=0){
+      cfg._nfcScopedRead=true;cfg._clockReadScope={date:Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd'),requestId:request.operation==='LOOKUP'?request.args&&request.args.requestId:request.requestId};
+    }
     var config=staffNfcConfig_(cfg),book=staffBook_(cfg);
     var store=NfcSharedStore.create({normalStore:staffNormal_(cfg,book),journal:staffNfcJournal_(cfg),companyCompatible:staffCompanyCompatible_});
-    var service=NfcUnifiedService.create({store:store,config:config,now:Date.now,crypto:{equal:NfcCrypto.equal,sha256:staffNfcHash_,hmac:staffNfcSign_}});
+    var service=NfcUnifiedService.create({store:store,config:config,now:function(){staffNfcAssertReadDay_(cfg);return Date.now();},crypto:{equal:NfcCrypto.equal,sha256:staffNfcHash_,hmac:staffNfcSign_}});
     var result=service.handle(request);
     if(result.ok&&result.result&&result.result.source==='NFC'&&['PUNCH','LOOKUP'].indexOf(request.operation)>=0){
       try {staffNfcEnsureProjection_(cfg,book,result.result.requestId);result.result.exportProjection='CURRENT';}
@@ -111,4 +115,16 @@ function staffNfcBridge_(event) {
     'google.script.run.withSuccessHandler(result=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result},origin)).withFailureHandler(()=>window.top.postMessage({kind:"NFC_REPLY",channel,id,result:{ok:false,code:"SERVICE_UNAVAILABLE"}},origin)).nfcCall(event.data.request);'+
     '});window.top.postMessage({kind:"NFC_READY",channel},origin);<\/script>';
   return HtmlService.createHtmlOutput(html).setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+}
+
+// Request-local day scope only. Credentials and all consumed NFC originals are
+// still freshly read under the same exclusive GPS/NFC write lock.
+function staffNfcAssertReadDay_(cfg){
+ if(cfg._nfcScopedRead&&Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd')!==cfg._clockReadScope.date){var error=Error('CLOCK_DAY_CHANGED');error.code='CLOCK_DAY_CHANGED';throw error;}
+}
+function staffNfcOriginalRows_(cfg,sheet){
+ var count=sheet.getLastRow()-1;if(count<=0)return [];
+ var indices=sheet.getRange(2,1,count,1).createTextFinder('^V2_NFC_').useRegularExpression(true).matchCase(true).findAll().map(function(range){return range.getRow();});
+ var data=staffTables_(cfg);
+ return staffSelectedRows_(sheet,indices,3).map(function(item){var values=item.values,row=JSON.parse(values[1]);staffCheckRow_(row,data);if(values[0]!==row.requestId||!NfcRecordEvidence.valid(row))throw Error('STAFF_NORMAL_INVALID');return row;});
 }

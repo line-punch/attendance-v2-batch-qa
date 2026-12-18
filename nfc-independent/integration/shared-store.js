@@ -12,7 +12,7 @@ var NfcSharedStore = (function () {
         return normalStore.transaction(tx => {
           active = tx;
           try {
-            const records = tx.originals().filter(row => row.source === 'NFC').map(NfcRecordEvidence.event);
+            const records = (tx.nfcOriginals ? tx.nfcOriginals() : tx.originals()).filter(row => row.source === 'NFC').map(NfcRecordEvidence.event);
             savedEvents = journal.read();
             if (savedEvents.some(event => event.kind === 'PUNCH' || event.kind === 'TEST_BASELINE')) throw Error('NFC_JOURNAL_INVALID');
             const events = savedEvents.concat(records).map((event, index) => ({event,index})).sort((a,b) => a.event.createdAt-b.event.createdAt || a.index-b.index).map(item=>item.event);

@@ -99,10 +99,12 @@
     grant = null; proof = null;
     if (result.exportProjection !== 'PENDING') pending = null;
     remember();
-    await refresh();
     const note = result.exportProjection === 'PENDING' ? '\n打卡已保存，雲端出勤表顯示待更新。請按下方按鈕查核原單。' : '';
     show('已保存打卡\n' + result.date + ' ' + result.time + '　' + (result.type === '返回' ? '中途返回' : result.type) + note);
     $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';
+    const savedMessage = $('status').textContent;
+    try {if (!(await refresh())) show(savedMessage + '\n狀態尚未更新，請重新感應後確認。');}
+    catch (_) {show(savedMessage + '\n狀態尚未更新，請重新感應後確認。');}
   }
   $('register').addEventListener('click', () => operation(async () => {
     const code = $('code').value.trim();
@@ -165,10 +167,10 @@
   }));
   $('ownerLink').href = window.NFC_OWNER_URL || '#';
   try {
+    rpc = NfcTransport(window.NFC_TEST_ENDPOINT);
     credential = await NfcAuth.load();
     const old = sessionStorage.getItem('yc-nfc-staff-pending');
     if (old) pending = JSON.parse(old);
-    rpc = NfcTransport(window.NFC_TEST_ENDPOINT);
     if (credential && await refresh()) show(pending ? '有一筆結果待確認，請先查核。' : proof ? '已讀到感應資料，請按「確認這次感應」。' : '請感應公司 NFC 卡。');
     else if (!credential) show('請先完成這支手機的登記。');
   } catch (error) { show(error.message); }

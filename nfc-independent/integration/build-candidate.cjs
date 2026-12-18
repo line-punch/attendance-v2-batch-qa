@@ -4,7 +4,7 @@
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto');
 const {patchCompatibility}=require('./compatibility-patch.cjs');
 function build(source,{readerOnly=false}={}) {
- let output=patchCompatibility(source);
+ let output=require('./performance-patch.cjs').patch(patchCompatibility(source));
  const root=path.join(__dirname,'..');
  if(readerOnly){output+='\n'+fs.readFileSync(path.join(__dirname,'record-evidence.js'),'utf8');new vm.Script(output);return output;}
  const original="function doGet(){return ContentService.createTextOutput('YC/YT員工系統｜三功能服務；請從 LINE 員工入口使用。');}";

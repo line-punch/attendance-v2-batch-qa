@@ -1,0 +1,73 @@
+{
+  "method": "Local deterministic mock of native Apps Script Sheets APIs; 1200 synthetic historical GPS rows, 2 synthetic employees; not elapsed cloud or phone time",
+  "rows": [
+    {
+      "operation": "PROFILE",
+      "baseline": {
+        "operation": "PROFILE",
+        "reads": 9,
+        "rowsRead": 2415,
+        "cellsRead": 18082,
+        "writes": 0,
+        "cellsWritten": 0,
+        "finderCells": 0
+      },
+      "candidate": {
+        "operation": "PROFILE",
+        "reads": 8,
+        "rowsRead": 15,
+        "cellsRead": 82,
+        "writes": 0,
+        "cellsWritten": 0,
+        "finderCells": 4800
+      }
+    },
+    {
+      "operation": "CLAIM",
+      "baseline": {
+        "operation": "CLAIM",
+        "reads": 9,
+        "rowsRead": 2417,
+        "cellsRead": 18092,
+        "writes": 1,
+        "cellsWritten": 3,
+        "finderCells": 0
+      },
+      "candidate": {
+        "operation": "CLAIM",
+        "reads": 7,
+        "rowsRead": 14,
+        "cellsRead": 65,
+        "writes": 1,
+        "cellsWritten": 3,
+        "finderCells": 1201
+      }
+    },
+    {
+      "operation": "PUNCH",
+      "baseline": {
+        "operation": "PUNCH",
+        "reads": 15,
+        "rowsRead": 4826,
+        "cellsRead": 36151,
+        "writes": 2,
+        "cellsWritten": 15,
+        "finderCells": 1202
+      },
+      "candidate": {
+        "operation": "PUNCH",
+        "reads": 14,
+        "rowsRead": 22,
+        "cellsRead": 139,
+        "writes": 2,
+        "cellsWritten": 15,
+        "finderCells": 6005
+      }
+    }
+  ],
+  "testsPassed": 69,
+  "productionWrites": 0,
+  "finalNormalRows": 1205,
+  "finalViewRows": 1205,
+  "formalDeploymentModified": false
+}
