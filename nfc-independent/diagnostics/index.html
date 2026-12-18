@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>NFC 手機登記檢查</title>
+  <link rel="stylesheet" href="../style.css?v=20261217-formal1">
+  <script defer src="../config.js?v=20261217-formal1"></script>
+  <script defer src="../protocol.js?v=20261217-formal1"></script>
+  <script defer src="../auth.js?v=20261217-formal1"></script>
+  <script defer src="../transport.js?v=20261217-formal1"></script>
+  <script defer src="check.js?v=20261218-check1"></script>
+</head>
+<body><main>
+  <header><p>YC/YT 員工系統</p><h1>手機登記檢查</h1><p>只查身分，不會打卡。</p></header>
+  <p id="status" role="status" aria-live="polite">請用感應公司卡片時的同一個 Safari 開啟，再按下方按鈕。</p>
+  <section><button id="check">檢查這支手機</button><output id="result" aria-live="polite"></output></section>
+  <section><p>檢查後請把結果畫面提供給管理者。先不要清除瀏覽資料或重新登記。</p><a class="manager-link" href="../">回 NFC 打卡頁</a></section>
+</main></body></html>
