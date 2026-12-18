@@ -1,6 +1,6 @@
 function nfcRegressionMaintenanceOwner(){
 var active=Session.getActiveUser().getEmail();if(!active||active!==Session.getEffectiveUser().getEmail())throw Error('OWNER_REQUIRED');
-var outerSmokeProperties=PropertiesService.getScriptProperties(),previous=outerSmokeProperties.getProperty('NFC_REGRESSION_MAINTENANCE_20261218_RESULT');if(previous){console.log(previous);return;}
+var outerSmokeProperties=PropertiesService.getScriptProperties(),previous=outerSmokeProperties.getProperty('NFC_REGRESSION_MAINTENANCE2_20261218_RESULT');if(previous){console.log(previous);return;}
 var smokeEpoch=Date.parse('2026-12-18T01:30:00Z');function advanceSmokeTime(ms){smokeEpoch+=ms;}var NativeDate=Date;
 function SmokeDate(...args){return args.length?new NativeDate(...args):new NativeDate(smokeEpoch);}SmokeDate.now=function(){return smokeEpoch;};SmokeDate.parse=NativeDate.parse;SmokeDate.UTC=NativeDate.UTC;SmokeDate.prototype=NativeDate.prototype;
 
@@ -8,7 +8,7 @@ var nativeSheets=SpreadsheetApp,prior=JSON.parse(outerSmokeProperties.getPropert
 if(!prior||!Array.isArray(prior.createdTestFiles)||prior.createdTestFiles.length!==2)throw Error('TEST_PAIR_UNCONFIRMED');
 var specs={},used={};prior.createdTestFiles.forEach(function(spec){var canonical=spec.name==='NFC速度隔離測試_候選2_出勤_20261218'?'LINE打卡系統':spec.name==='NFC速度隔離測試_候選2_合成憑證_20261218'?'YC_NFC_PRIVATE_CREDENTIALS_V1':null;if(!canonical||specs[canonical])throw Error('TEST_PAIR_NAME_MISMATCH');specs[canonical]=spec;});
 function testBook(id){var kind=Object.keys(specs).find(function(k){return specs[k].id===id;});if(!kind)throw Error('NON_TEST_BOOK_FORBIDDEN');var spec=specs[kind],book=nativeSheets.openById(id);if(book.getId()!==spec.id||book.getName()!==spec.name)throw Error('TEST_BOOK_MISMATCH');return {getId:function(){return id;},getName:function(){return kind;},getSheets:function(){return book.getSheets();},getSheetByName:function(name){return book.getSheetByName(name);},insertSheet:function(name){return book.insertSheet(name);}};}
-var startedKey='NFC_REGRESSION_MAINTENANCE_20261218_STARTED';if(outerSmokeProperties.getProperty(startedKey))throw Error('REGRESSION_ALREADY_STARTED');outerSmokeProperties.setProperty(startedKey,new NativeDate().toISOString());
+var startedKey='NFC_REGRESSION_MAINTENANCE2_20261218_STARTED';if(outerSmokeProperties.getProperty(startedKey))throw Error('REGRESSION_ALREADY_STARTED');outerSmokeProperties.setProperty(startedKey,new NativeDate().toISOString());
 var Metrics={begin:function(){},end:function(){}};
 
 var result=(function(Date){
@@ -2039,7 +2039,7 @@ function runNfcFormalCloudSmoke_(){
   smokeBook=SpreadsheetApp.create('LINE打卡系統');
   var id=smokeBook.getId();
   if(id==='1353BWbxaznbJIXFTJNQs33EjXE0p9A6ZQLRjZQU2DtE')throw Error('PRODUCTION_BOOK_FORBIDDEN');
-  outerSmokeProperties.setProperty('NFC_REGRESSION_MAINTENANCE_20261218_CLOCK_BOOK',id);
+  outerSmokeProperties.setProperty('NFC_REGRESSION_MAINTENANCE2_20261218_CLOCK_BOOK',id);
   var A='NFC_FIXTURE_A',B='NFC_FIXTURE_B',subA='U'+'1'.repeat(32),subB='U'+'2'.repeat(32);
   function add(name,rows){var sheet=smokeBook.getSheetByName(name)||smokeBook.insertSheet(name);sheet.getRange(1,1,rows.length,rows[0].length).setValues(rows);return sheet;}
   smokeBook.getSheets()[0].setName('員工資料');
@@ -2053,7 +2053,7 @@ function runNfcFormalCloudSmoke_(){
   smokeValues={STAFF_ENABLED:'enabled',STAFF_WRITE_ENABLED:'enabled',STAFF_LEGACY_CUTOVER_CONFIRMED:'yes',STAFF_START_UTC:'2020-01-01T00:00:00Z',STAFF_NFC_ENABLED:'pilot',STAFF_NFC_READERS_READY:'yes',STAFF_NFC_PILOT_IDS:JSON.stringify([A,B]),STAFF_NFC_ADMIN_KEY:'a3'.repeat(32),STAFF_NFC_TAGS:JSON.stringify({SMOKE_SHARED:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid:'04DE5F1EACC040',metaKey:'23'.repeat(16),readKey:'51'.repeat(16),replayFloor:-1,siteCodes:['A1','B1']}})};
   // Preparation is a separate owner action. It never activates the pilot.
   smokeValues.STAFF_NFC_ENABLED='off';staffNfcPrepareOwner();
-  outerSmokeProperties.setProperty('NFC_REGRESSION_MAINTENANCE_20261218_CREDENTIAL_BOOK',smokeValues.STAFF_NFC_CREDENTIAL_BOOK);
+  outerSmokeProperties.setProperty('NFC_REGRESSION_MAINTENANCE2_20261218_CREDENTIAL_BOOK',smokeValues.STAFF_NFC_CREDENTIAL_BOOK);
   check('prepare-keeps-feature-off',smokeValues.STAFF_NFC_ENABLED==='off');smokeValues.STAFF_NFC_ENABLED='pilot';
   var nativeNormal=staffNormal_;
   staffNormal_=function(cfg,book){var base=nativeNormal(cfg,book);return {read:base.read,transaction:function(fn){return base.transaction(function(tx){var wrapped=Object.assign({},tx,{create:function(row){tx.create(row);if(loseNextNfcWrite&&row.source==='NFC'){loseNextNfcWrite=false;throw Error('SIMULATED_REPLY_LOSS_AFTER_DURABLE_WRITE');}}});return fn(wrapped);});}};};
@@ -2110,7 +2110,7 @@ function runNfcFormalCloudSmoke_(){
 
  correction(A,savedA.date,[{requestId:savedA.requestId,type:'下班',time:'10:00:00',void:false}],[]);
  var correctedBefore=smokeBook.getSheetByName('打卡紀錄').getLastRow();requireOk('corrected-original-lookup',request(A,'LOOKUP',{requestId:savedA.requestId}));
- var correctedRows=smokeBook.getSheetByName('打卡紀錄').getDataRange().getValues();check('correction-retained',correctedRows.length===correctedBefore&&correctedRows.filter(function(r){return r[3]===A&&r[5]==='下班';}).length===1&&correctedRows.some(function(r){return r[3]===A&&r[5]==='下班'&&r[2]==='10:00:00';}));
+ var correctedRows=smokeBook.getSheetByName('打卡紀錄').getDataRange().getValues();check('correction-retained',correctedRows.length===correctedBefore&&correctedRows.filter(function(r){return r[3]===A&&r[5]==='下班';}).length===1&&correctedRows.some(function(r){return r[3]===A&&r[5]==='下班'&&(r[2] instanceof Date?Utilities.formatDate(r[2],'Asia/Taipei','HH:mm:ss'):r[2])==='10:00:00';}));
  correction(A,savedA.date,[{requestId:savedA.requestId,type:'下班',time:'10:00:00',void:true}],[]);
  var voidBefore=smokeBook.getSheetByName('打卡紀錄').getLastRow();requireOk('void-original-lookup',request(A,'LOOKUP',{requestId:savedA.requestId}));check('void-retained',smokeBook.getSheetByName('打卡紀錄').getLastRow()===voidBefore&&!smokeBook.getSheetByName('打卡紀錄').getDataRange().getValues().some(function(r){return r[3]===A&&r[5]==='下班';}));
  var today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);correction(B,today,[],[{type:'上班',time:'08:30'}]);advanceSmokeTime(60000);
@@ -2127,5 +2127,5 @@ function runNfcFormalCloudSmoke_(){
 }
 
 return runNfcFormalCloudSmoke_();})(SmokeDate);
-outerSmokeProperties.setProperty("NFC_REGRESSION_MAINTENANCE_20261218_RESULT",JSON.stringify(result));console.log(JSON.stringify(result));
+outerSmokeProperties.setProperty("NFC_REGRESSION_MAINTENANCE2_20261218_RESULT",JSON.stringify(result));console.log(JSON.stringify(result));
 }
