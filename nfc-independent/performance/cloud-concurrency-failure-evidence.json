@@ -1,0 +1,86 @@
+{
+  "environment": "SYNTHETIC_NATIVE_SHEETS_COPY",
+  "sourceBeforeLeaseFix": "d6e2688fd85fab0e06d7e61e1648835158dea4a6",
+  "observedActualSeparateExecutions": true,
+  "productionWrites": 0,
+  "round1": {
+    "date": "2026-12-20",
+    "savedOriginals": 1,
+    "expectedOriginals": 2,
+    "replies": [
+      {
+        "started": 1797591613527,
+        "ended": 1797591622462,
+        "ok": true,
+        "projection": "CURRENT"
+      },
+      {
+        "started": 1797591613159,
+        "ended": 1797591621194,
+        "ok": false,
+        "code": "RESULT_UNKNOWN"
+      }
+    ]
+  },
+  "round2": {
+    "date": "2026-12-24",
+    "replies": [
+      {
+        "started": 1797591904166,
+        "ended": 1797591912352,
+        "ok": false,
+        "code": "RESULT_UNKNOWN",
+        "error": "Unexpected end of JSON input",
+        "locks": [
+          {
+            "acquired": 1797591911086,
+            "released": 1797591912311
+          }
+        ]
+      },
+      {
+        "started": 1797591904431,
+        "ended": 1797591914398,
+        "ok": true,
+        "projection": "CURRENT",
+        "locks": [
+          {
+            "acquired": 1797591906329,
+            "released": 1797591911032
+          },
+          {
+            "acquired": 1797591912349,
+            "released": 1797591914353
+          }
+        ]
+      }
+    ]
+  },
+  "interpretation": "Concurrent original-row parsing failed before the fix. Pre-lock adapter/header reads were removed; replacement holds all critical reads, original append and view projection under one shared exclusive lease. Fresh cloud verification is recorded separately.",
+  "round3": {
+    "sourceBeforeSharedHeaderFix": "84c149609af88e6f5c9a59332179102b879531b8",
+    "cases1to3": "passed with overlapping separate cloud executions",
+    "case4": {
+      "normalRows": 1,
+      "viewRows": 1,
+      "passed": false,
+      "replies": [
+        {
+          "started": 1797592429231,
+          "ended": 1797592437586,
+          "ok": true,
+          "projection": "CURRENT",
+          "source": "NFC"
+        },
+        {
+          "started": 1797592429495,
+          "ended": 1797592439384,
+          "ok": false,
+          "code": "UNKNOWN",
+          "source": "GPS"
+        }
+      ]
+    },
+    "furtherFix": "Shared original table header validation was moved into the existing write transaction lock. GPS pre-lock read was independently reproduced with a strict local read guard."
+  }
+}

@@ -49,7 +49,9 @@
   "gpsAuthenticationMockedForOwnerTest": true,
   "physicalTagPreviouslyTestedSeparately": true,
   "scope": "Real Apps Script owner execution, existing task-created candidate test books only.",
-  "observedLogCompleted": "2026-12-18T18:59:32+08:00",
+  "observedLogCompleted": "2026-12-18T19:20:04+08:00",
   "candidateSafetyFixIncluded": true,
-  "measurementTimingIncluded": false
+  "measurementTimingIncluded": false,
+  "singleExclusiveLeaseFixIncluded": true,
+  "sharedNormalHeaderInsideLockFixIncluded": true
 }

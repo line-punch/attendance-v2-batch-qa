@@ -1,0 +1,341 @@
+{
+  "environment": "SYNTHETIC_NATIVE_SHEETS_COPY",
+  "testedCodeCommit": "c131ca7f034cc23ba568fcb3d69219a6cf26015f",
+  "runNamespace": "NFC_PARALLEL4_20261218",
+  "logicalDates": [
+    "2027-01-01",
+    "2027-01-02",
+    "2027-01-03",
+    "2027-01-04",
+    "2027-01-05"
+  ],
+  "method": "Two separate google.script.run executions via owner-only unpublished /dev UI, actual ScriptLock and task-created Google Sheets, with one-second artificial hold per submission",
+  "productionWrites": 0,
+  "realEmployeesUsed": false,
+  "gpsAuthenticationMockedForOwnerTest": true,
+  "mobileEndToEndSpeedMeasured": false,
+  "cases": [
+    {
+      "executions": [
+        {
+          "ended": 1797592882666,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592874959,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592882625,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "projection": "CURRENT",
+            "duplicate": false,
+            "ok": true
+          },
+          "started": 1797592874585
+        },
+        {
+          "ended": 1797592889881,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592882661,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592889836,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "duplicate": false,
+            "projection": "CURRENT",
+            "ok": true
+          },
+          "started": 1797592875790
+        }
+      ],
+      "overlap": true,
+      "checks": [
+        "normal-count",
+        "view-count",
+        "unique-original",
+        "correct-employees",
+        "both-saved"
+      ],
+      "sources": [
+        "NFC",
+        "NFC"
+      ],
+      "normalRows": 2,
+      "caseNumber": 1,
+      "viewRows": 2,
+      "productionWrites": 0,
+      "passed": true,
+      "realEmployeesUsed": false
+    },
+    {
+      "executions": [
+        {
+          "ended": 1797592913819,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592909778,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592913782,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "projection": "CURRENT",
+            "duplicate": true,
+            "ok": true
+          },
+          "started": 1797592902842
+        },
+        {
+          "ended": 1797592909774,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592903083,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592909731,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "projection": "CURRENT",
+            "duplicate": false,
+            "ok": true
+          },
+          "started": 1797592902799
+        }
+      ],
+      "checks": [
+        "normal-count",
+        "view-count",
+        "unique-original",
+        "correct-employees",
+        "same-id-idempotent"
+      ],
+      "overlap": true,
+      "sources": [
+        "NFC"
+      ],
+      "caseNumber": 2,
+      "normalRows": 1,
+      "viewRows": 1,
+      "productionWrites": 0,
+      "passed": true,
+      "realEmployeesUsed": false
+    },
+    {
+      "overlap": true,
+      "executions": [
+        {
+          "ended": 1797592937429,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592934535,
+                "at": "acquired"
+              },
+              {
+                "error": "SCAN_REQUIRED",
+                "code": "SCAN_REQUIRED"
+              },
+              {
+                "ms": 1797592937380,
+                "at": "released"
+              }
+            ],
+            "code": "SCAN_REQUIRED",
+            "duplicate": false,
+            "projection": "",
+            "ok": false
+          },
+          "started": 1797592927008
+        },
+        {
+          "ended": 1797592934535,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592927686,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592934472,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "duplicate": false,
+            "projection": "CURRENT",
+            "ok": true
+          },
+          "started": 1797592926981
+        }
+      ],
+      "checks": [
+        "normal-count",
+        "view-count",
+        "unique-original",
+        "correct-employees",
+        "one-grant-once"
+      ],
+      "sources": [
+        "NFC"
+      ],
+      "normalRows": 1,
+      "caseNumber": 3,
+      "viewRows": 1,
+      "productionWrites": 0,
+      "passed": true,
+      "realEmployeesUsed": false
+    },
+    {
+      "executions": [
+        {
+          "ended": 1797592955175,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592949330,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592955091,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "projection": "CURRENT",
+            "duplicate": false,
+            "ok": true
+          },
+          "started": 1797592948990
+        },
+        {
+          "ended": 1797592958434,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592955159,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592958392,
+                "at": "released"
+              }
+            ],
+            "code": "CLOCK_ORDER_INVALID",
+            "projection": "",
+            "duplicate": false,
+            "ok": false
+          },
+          "started": 1797592949675
+        }
+      ],
+      "overlap": true,
+      "checks": [
+        "normal-count",
+        "view-count",
+        "unique-original",
+        "correct-employees",
+        "gps-nfc-single-winner"
+      ],
+      "sources": [
+        "NFC"
+      ],
+      "caseNumber": 4,
+      "normalRows": 1,
+      "viewRows": 1,
+      "productionWrites": 0,
+      "passed": true,
+      "realEmployeesUsed": false
+    },
+    {
+      "checks": [
+        "normal-count",
+        "view-count",
+        "unique-original",
+        "correct-employees",
+        "mixed-employees-both-saved"
+      ],
+      "executions": [
+        {
+          "ended": 1797592978899,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592970565,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592978762,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "duplicate": false,
+            "projection": "CURRENT",
+            "ok": true
+          },
+          "started": 1797592970054
+        },
+        {
+          "ended": 1797592983136,
+          "reply": {
+            "trace": [
+              {
+                "ms": 1797592978871,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592982474,
+                "at": "released"
+              },
+              {
+                "ms": 1797592982550,
+                "at": "acquired"
+              },
+              {
+                "ms": 1797592983095,
+                "at": "released"
+              }
+            ],
+            "code": "",
+            "duplicate": false,
+            "projection": "",
+            "ok": true
+          },
+          "started": 1797592970476
+        }
+      ],
+      "overlap": true,
+      "sources": [
+        "NFC",
+        "GPS"
+      ],
+      "caseNumber": 5,
+      "normalRows": 2,
+      "viewRows": 2,
+      "productionWrites": 0,
+      "passed": true,
+      "realEmployeesUsed": false
+    }
+  ],
+  "temporaryQaDoGetRouteRestoredExactly": true,
+  "productionDeploymentChanged": false,
+  "independentlyCheckedOverlappingRequestsAndDisjointLeases": true
+}
