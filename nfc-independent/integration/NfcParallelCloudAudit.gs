@@ -915,7 +915,7 @@ function staffTables_(cfg){
  if(cfg._clockRequestMemo){cfg._clockRequestTables=data;cfg._clockRequestRoster=raw.employees.slice(1).filter(function(r){return String(r[0]||'').trim();}).map(function(r){return {employeeId:String(r[0]).trim(),company:String(r[4]).trim(),name:String(r[1]).trim()};});}
  return data;
 }
-function staffLock_(fn,timing){var l=LockService.getScriptLock(),start=NativeDate.now();if(!l.tryLock(15000)){if(timing)timing.lockWaitMs=(timing.lockWaitMs||0)+NativeDate.now()-start;throw Error('STAFF_BUSY');}var acquired=NativeDate.now();if(timing)timing.lockWaitMs=(timing.lockWaitMs||0)+acquired-start;trace.push({at:'acquired',ms:NativeDate.now()});try{if(input.mode==='SUBMIT'&&!delayed){delayed=true;Utilities.sleep(1000);}return fn();}finally{if(timing)timing.lockHeldMs=(timing.lockHeldMs||0)+NativeDate.now()-acquired;trace.push({at:'released',ms:NativeDate.now()});l.releaseLock();}}
+function staffLock_(fn,timing){if(timing&&timing._nfcExclusiveLease===true)return fn();var l=LockService.getScriptLock(),start=NativeDate.now();if(!l.tryLock(15000)){if(timing)timing.lockWaitMs=(timing.lockWaitMs||0)+NativeDate.now()-start;throw Error('STAFF_BUSY');}var acquired=NativeDate.now();if(timing)timing.lockWaitMs=(timing.lockWaitMs||0)+acquired-start;trace.push({at:'acquired',ms:NativeDate.now()});try{if(input.mode==='SUBMIT'&&!delayed){delayed=true;Utilities.sleep(1000);}return fn();}finally{if(timing)timing.lockHeldMs=(timing.lockHeldMs||0)+NativeDate.now()-acquired;trace.push({at:'released',ms:NativeDate.now()});l.releaseLock();}}
 function staffCanWrite_(cfg){
  var p=PropertiesService.getScriptProperties(),start=Date.parse(p.getProperty('STAFF_START_UTC')||'');
  return cfg.enabled&&p.getProperty('STAFF_WRITE_ENABLED')==='enabled'&&Number.isFinite(start)&&Date.now()>=start&&p.getProperty('STAFF_LEGACY_CUTOVER_CONFIRMED')==='yes';
@@ -1003,7 +1003,7 @@ function staffProjectBaseViews_(cfg,book,onlyClock,skipClock){
   var normalizers=staffProjectionNormalizers_();var plans=[['clock','打卡紀錄'],['leaves','請假申請'],['missing','補打卡申請']].filter(function(pair){return (!onlyClock||pair[0]==='clock')&&(!skipClock||pair[0]!=='clock');}).map(function(pair){var rows=result.tables[pair[0]],sh=book.getSheetByName(pair[1]);if(!sh){if(cfg.unified)throw Error('UNIFIED_VIEW_MISSING');sh=book.insertSheet(pair[1]);}var existing=sh.getLastRow()?sh.getDataRange().getValues():[];var expandClock=pair[0]==='clock'&&existing.length&&JSON.stringify(existing[0])===JSON.stringify(rows[0].slice(0,11));if(expandClock){
    existing=existing.map(function(r,i){return r.concat(i===0?rows[0][11]:'');});
   }if(cfg.unified)rows=staffLeaveVoidMerge_(cfg,book,existing,rows,pair[0],normalizers);if(sh.getLastRow()>rows.length&&!cfg._maintProjectionMayShrink)throw Error('STAFF_PROJECTION_SHRINK_REQUIRES_REVIEW');if(sh.getLastRow()&&!expandClock&&JSON.stringify(sh.getRange(1,1,1,rows[0].length).getValues()[0])!==JSON.stringify(rows[0]))throw Error('STAFF_PROJECTION_SCHEMA_INVALID');return {sheet:sh,rows:rows,existing:existing,expandClock:expandClock,clearTail:Math.max(0,sh.getLastRow()-rows.length)};});plans.forEach(function(plan){if(plan.expandClock)plan.sheet.getRange(1,12).setValue(plan.rows[0][11]);if(!cfg.unified){plan.sheet.getRange(1,1,plan.rows.length,plan.rows[0].length).setValues(plan.rows);return;}plan.rows.forEach(function(row,i){if(i<plan.existing.length&&(JSON.stringify(row)===JSON.stringify(plan.existing[i])||(onlyClock&&i>0&&staffClockViewRowsEqual_(row,plan.existing[i]))))return;plan.sheet.getRange(i+1,1,1,row.length).setValues([row]);});if(plan.clearTail)plan.sheet.getRange(plan.rows.length+1,1,plan.clearTail,plan.rows[0].length).clearContent();});SpreadsheetApp.flush();return {normal:result.normalCount,leaves:result.leaveCount,missing:result.missingCount};
- });
+ },cfg._clockTiming);
 }
 function staffProjectionNormalizers_(){
  var dates=new Map(),times=new Map(),stats={dateFormats:0,timeFormats:0};
@@ -1835,8 +1835,9 @@ function staffNfcJournal_(cfg) {
 function nfcCall(request) {
   try {
     if(!request||JSON.stringify(request).length>8192)throw Error('NFC_REQUEST_INVALID');
-    var cfg=staffSettings_();if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};
-    cfg._clockRequestMemo=true;cfg._clockTiming={};
+    var cfg=staffSettings_();if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};cfg._clockRequestMemo=true;cfg._clockTiming={};
+    function execute(){
+      if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};
     if(['PROFILE','CLAIM','PUNCH','LOOKUP'].indexOf(request.operation)>=0){
       cfg._nfcScopedRead=true;cfg._clockReadScope={date:Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd'),requestId:request.operation==='LOOKUP'?request.args&&request.args.requestId:request.requestId};
     }
@@ -1849,6 +1850,16 @@ function nfcCall(request) {
       catch(_){result.result.exportProjection='PENDING';}
     }
     return result;
+    }
+    if(request.operation==='IDENTITY')return execute();
+    // Create the adapters and read their Sheets headers only after acquiring
+    // the shared lock. Sheets can otherwise cache a pre-lock empty range,
+    // even when a later TextFinder already sees another request's new row.
+    // Keep original save, correction overlay and view readback in one lease.
+    return staffLock_(function(){
+      cfg._clockTiming._nfcExclusiveLease=true;
+      try{return execute();}finally{delete cfg._clockTiming._nfcExclusiveLease;}
+    },cfg._clockTiming);
   } catch(error){console.log('CLOUD_SMOKE_ADAPTER '+String(error.message));return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function nfcOwnerRoster() {
@@ -2052,13 +2063,13 @@ function staffMaintMergeViews_(cfg,book,existing,incoming,kind,normalizers){
   function punch(employeeId,type,grantId,requestId){return request(employeeId,'PUNCH',{grantId:grantId,type:type,expectedDate:new Date(Date.now()+8*3600000).toISOString().slice(0,10)},requestId);}
   function gps(employeeId,type,requestId){var cfg=staffSettings_();cfg._clockRequestMemo=true;cfg._clockTiming={};var book=staffBook_(cfg),result=V2StaffClock.create({normalStore:staffNormal_(cfg,book),verifyLine:function(){return {source:'VERIFIED_LINE_ID_TOKEN',sub:employeeId===A?subA:subB};},loadTables:function(){return staffTables_(cfg);},clock:{now:function(){var date=new Date(),local=new Date(Date.now()+8*3600000).toISOString();return {epochMs:Date.now(),date:local.slice(0,10),time:local.slice(11,19),utc:date.toISOString()};}},flags:{GPS_CLOCK:true},shiftEligibleIds:[]}).handle({operation:'GPS_CLOCK',args:{requestId:requestId,type:type,capturedAt:Date.now(),lat:1,lng:1,accuracy:1}});if(result.ok)staffProjectSavedClock_(cfg,book,result.request.requestId);return result;}
 
- phones[A]={id:'PARALLEL2_DEVICE_'+ '8'.repeat(24),key:'d3'.repeat(32)};phones[B]={id:'PARALLEL2_DEVICE_'+'9'.repeat(24),key:'e4'.repeat(32)};
+ phones[A]={id:'PARALLEL3_DEVICE_'+ '8'.repeat(24),key:'d3'.repeat(32)};phones[B]={id:'PARALLEL3_DEVICE_'+'9'.repeat(24),key:'e4'.repeat(32)};
  if(input.mode==='INIT'){
-  [A,B].forEach(function(id,i){var code=requireOk('parallel-issue-'+i,nfcOwnerIssueCode(id,"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"+String(i+1).padStart(2,'0'))).code;requireOk('parallel-enroll-'+i,request(id,'ENROLL',{code:code,keyHex:phones[id].key}));});
+  [A,B].forEach(function(id,i){var code=requireOk('parallel-issue-'+i,nfcOwnerIssueCode(id,"cccccccccccccccccccccccccccccc"+String(i+1).padStart(2,'0'))).code;requireOk('parallel-enroll-'+i,request(id,'ENROLL',{code:code,keyHex:phones[id].key}));});
   return {ready:true,realEmployeesUsed:false};
  }
  if(input.mode==='PREPARE'){
-  var n=input.caseNumber,counter=30+n*2,g1=claim(A,counter),g2=n===1?claim(B,counter+1):g1;
+  var n=input.caseNumber,counter=50+n*2,g1=claim(A,counter),g2=n===1?claim(B,counter+1):g1;
   function envelope(who,grant){return {kind:'NFC',employeeId:who,grantId:grant,requestId:'V2_NFC_'+Utilities.getUuid().replace(/-/g,'')};}
   var first=envelope(A,g1),second=n===1?envelope(B,g2):envelope(A,g1);
   if(n===2)second=Object.assign({},first);if(n===4)second={kind:'GPS',employeeId:A,requestId:'V2_GPS_'+Utilities.getUuid().replace(/-/g,'')};
@@ -2088,25 +2099,25 @@ function staffMaintMergeViews_(cfg,book,existing,incoming,kind,normalizers){
 // Owner-only isolation audit. Unpublished HEAD /dev only; no public deployment.
 function nfcParallelOwner_(){var e=Session.getActiveUser().getEmail();if(!e||e!==Session.getEffectiveUser().getEmail())throw Error('OWNER_REQUIRED');return e;}
 function nfcParallelInitOwner(){
- nfcParallelOwner_();var p=PropertiesService.getScriptProperties(),key='NFC_PARALLEL2_20261218_INIT';if(p.getProperty(key))return {ready:true,previous:true};
- var r=nfcRegressionParallelContext_({mode:'INIT',epoch:Date.parse('2026-12-24T01:30:00Z')});p.setProperty(key,JSON.stringify(r));return r;
+ nfcParallelOwner_();var p=PropertiesService.getScriptProperties(),key='NFC_PARALLEL3_20261218_INIT';if(p.getProperty(key))return {ready:true,previous:true};
+ var r=nfcRegressionParallelContext_({mode:'INIT',epoch:Date.parse('2026-12-28T01:30:00Z')});p.setProperty(key,JSON.stringify(r));return r;
 }
 function nfcParallelPrepareOwner(caseNumber){
- nfcParallelOwner_();if(!Number.isInteger(caseNumber)||caseNumber<1||caseNumber>4)throw Error('CASE_INVALID');var p=PropertiesService.getScriptProperties();if(!p.getProperty('NFC_PARALLEL2_20261218_INIT'))throw Error('NOT_INITIALIZED');
- var key='NFC_PARALLEL2_20261218_CASE_'+caseNumber,prior=p.getProperty(key);if(prior)return {planId:JSON.parse(prior).id,caseNumber:caseNumber};
- var epoch=Date.parse('2026-12-24T01:30:00Z')+(caseNumber-1)*86400000,prepared=nfcRegressionParallelContext_({mode:'PREPARE',caseNumber:caseNumber,epoch:epoch});
- var plan={id:Utilities.getUuid().replace(/-/g,''),caseNumber:caseNumber,epoch:epoch,date:prepared.date,requests:prepared.requests};p.setProperty('NFC_PARALLEL2_20261218_PLAN_'+plan.id,JSON.stringify(plan));p.setProperty(key,JSON.stringify({id:plan.id}));return {planId:plan.id,caseNumber:caseNumber};
+ nfcParallelOwner_();if(!Number.isInteger(caseNumber)||caseNumber<1||caseNumber>4)throw Error('CASE_INVALID');var p=PropertiesService.getScriptProperties();if(!p.getProperty('NFC_PARALLEL3_20261218_INIT'))throw Error('NOT_INITIALIZED');
+ var key='NFC_PARALLEL3_20261218_CASE_'+caseNumber,prior=p.getProperty(key);if(prior)return {planId:JSON.parse(prior).id,caseNumber:caseNumber};
+ var epoch=Date.parse('2026-12-28T01:30:00Z')+(caseNumber-1)*86400000,prepared=nfcRegressionParallelContext_({mode:'PREPARE',caseNumber:caseNumber,epoch:epoch});
+ var plan={id:Utilities.getUuid().replace(/-/g,''),caseNumber:caseNumber,epoch:epoch,date:prepared.date,requests:prepared.requests};p.setProperty('NFC_PARALLEL3_20261218_PLAN_'+plan.id,JSON.stringify(plan));p.setProperty(key,JSON.stringify({id:plan.id}));return {planId:plan.id,caseNumber:caseNumber};
 }
-function nfcParallelPlan_(id){if(!/^[a-f0-9]{32}$/.test(id||''))throw Error('PLAN_INVALID');var raw=PropertiesService.getScriptProperties().getProperty('NFC_PARALLEL2_20261218_PLAN_'+id);if(!raw)throw Error('PLAN_NOT_FOUND');return JSON.parse(raw);}
+function nfcParallelPlan_(id){if(!/^[a-f0-9]{32}$/.test(id||''))throw Error('PLAN_INVALID');var raw=PropertiesService.getScriptProperties().getProperty('NFC_PARALLEL3_20261218_PLAN_'+id);if(!raw)throw Error('PLAN_NOT_FOUND');return JSON.parse(raw);}
 function nfcParallelSubmitOwner(id,index){
  nfcParallelOwner_();if(index!==0&&index!==1)throw Error('INDEX_INVALID');var plan=nfcParallelPlan_(id),started=Date.now(),reply=nfcRegressionParallelContext_({mode:'SUBMIT',epoch:plan.epoch,request:plan.requests[index]}),result={started:started,ended:Date.now(),reply:reply};
- PropertiesService.getScriptProperties().setProperty('NFC_PARALLEL2_20261218_REPLY_'+id+'_'+index,JSON.stringify(result));return {completed:true};
+ PropertiesService.getScriptProperties().setProperty('NFC_PARALLEL3_20261218_REPLY_'+id+'_'+index,JSON.stringify(result));return {completed:true};
 }
 function nfcParallelVerifyOwner(id){
- nfcParallelOwner_();var plan=nfcParallelPlan_(id),p=PropertiesService.getScriptProperties(),results=[0,1].map(function(i){var raw=p.getProperty('NFC_PARALLEL2_20261218_REPLY_'+id+'_'+i);if(!raw)throw Error('REPLY_NOT_READY');return JSON.parse(raw);});
+ nfcParallelOwner_();var plan=nfcParallelPlan_(id),p=PropertiesService.getScriptProperties(),results=[0,1].map(function(i){var raw=p.getProperty('NFC_PARALLEL3_20261218_REPLY_'+id+'_'+i);if(!raw)throw Error('REPLY_NOT_READY');return JSON.parse(raw);});
  var verified=nfcRegressionParallelContext_({mode:'VERIFY',epoch:plan.epoch,date:plan.date,caseNumber:plan.caseNumber,results:results});
  verified.caseNumber=plan.caseNumber;verified.overlap=Math.max(results[0].started,results[1].started)<Math.min(results[0].ended,results[1].ended);verified.executions=results;verified.productionWrites=0;verified.realEmployeesUsed=false;
- if(!verified.overlap)throw Error('OVERLAP_NOT_OBSERVED');p.setProperty('NFC_PARALLEL2_20261218_RESULT_'+plan.caseNumber,JSON.stringify(verified));return verified;
+ if(!verified.overlap)throw Error('OVERLAP_NOT_OBSERVED');p.setProperty('NFC_PARALLEL3_20261218_RESULT_'+plan.caseNumber,JSON.stringify(verified));return verified;
 }
 function nfcParallelOwnerPage_(){
  nfcParallelOwner_();return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><title>NFC 雲端並行測試</title><style>body{font:20px system-ui;padding:24px;max-width:900px;margin:auto}button{font:inherit;padding:18px;background:#326654;color:white}pre{white-space:pre-wrap;font-size:16px}</style><h1>NFC 雲端並行測試</h1><p>只使用本次建立的合成測試資料，不建立正式出勤。</p><button id="start">執行四組並行測試</button><pre id="result">尚未開始</pre><script>

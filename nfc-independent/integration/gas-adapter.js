@@ -46,8 +46,9 @@ function staffNfcJournal_(cfg) {
 function nfcCall(request) {
   try {
     if(!request||JSON.stringify(request).length>8192)throw Error('NFC_REQUEST_INVALID');
-    var cfg=staffSettings_();if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};
-    cfg._clockRequestMemo=true;cfg._clockTiming={};
+    var cfg=staffSettings_();if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};cfg._clockRequestMemo=true;cfg._clockTiming={};
+    function execute(){
+      if(!staffNfcEnabled_(cfg))return {ok:false,code:'FEATURE_DISABLED'};
     if(['PROFILE','CLAIM','PUNCH','LOOKUP'].indexOf(request.operation)>=0){
       cfg._nfcScopedRead=true;cfg._clockReadScope={date:Utilities.formatDate(new Date(),'Asia/Taipei','yyyy-MM-dd'),requestId:request.operation==='LOOKUP'?request.args&&request.args.requestId:request.requestId};
     }
@@ -60,6 +61,16 @@ function nfcCall(request) {
       catch(_){result.result.exportProjection='PENDING';}
     }
     return result;
+    }
+    if(request.operation==='IDENTITY')return execute();
+    // Create the adapters and read their Sheets headers only after acquiring
+    // the shared lock. Sheets can otherwise cache a pre-lock empty range,
+    // even when a later TextFinder already sees another request's new row.
+    // Keep original save, correction overlay and view readback in one lease.
+    return staffLock_(function(){
+      cfg._clockTiming._nfcExclusiveLease=true;
+      try{return execute();}finally{delete cfg._clockTiming._nfcExclusiveLease;}
+    },cfg._clockTiming);
   } catch(_){return {ok:false,code:'SERVICE_UNAVAILABLE'};}
 }
 function nfcOwnerRoster() {

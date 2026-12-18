@@ -1,7 +1,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {cloud}=require('./build-regression-cloud.cjs');
-function build({round=2}={}){
+function build({round=3}={}){
  if(![1,2,3].includes(round))throw Error("ROUND_INVALID");
  const template=cloud();
  const start=template.indexOf('var result=(function(Date){');
