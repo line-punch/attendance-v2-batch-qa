@@ -14,8 +14,16 @@ function staffNfcEnsureProjection_(cfg,book,id) {
   }
   if(!NfcRecordEvidence.valid(row))throw Error('NFC_ORIGINAL_INVALID');
   staffCheckRow_(row,staffTables_(cfg));
-  return staffLock_(function(){
+  var maintenanceFallback=false;
+  var result=staffLock_(function(){
     if(!staffNfcEnabled_(cfg)||!staffCanWrite_(cfg))throw Error('NFC_DISABLED');
+    // Check inside the same write lock as administrator corrections. A day
+    // with an audit must use the established overlay/void projection, never
+    // append an immutable old time over its corrected or voided display.
+    if(typeof staffMaintActive_==='function'&&staffMaintActive_(cfg)){
+      var key=row.employeeId+'|'+row.date,audit=staffMaintAudit_(cfg,book,key);
+      if(audit.latest.has(key)){maintenanceFallback=true;return;}
+    }
     var roster=cfg._clockRequestRoster;if(!roster)throw Error('CLOCK_ROSTER_UNCONFIRMED');
     var incoming=V2StaffExport.tables({ledger:[V2StaffJournal.HEADERS],normal:[row]},{employees:roster}).tables.clock;
     var view=book.getSheetByName('打卡紀錄');if(!view)throw Error('UNIFIED_VIEW_MISSING');
@@ -32,16 +40,28 @@ function staffNfcEnsureProjection_(cfg,book,id) {
       view.getRange(at,1,1,12).setValues([value]);SpreadsheetApp.flush();
       if(!staffClockViewRowsEqual_(view.getRange(at,1,1,12).getValues()[0],value))throw Error('CLOCK_VIEW_READBACK_UNKNOWN');
     });
+    return staffNfcEnsureShift_(cfg,book,row);
+  },cfg._clockTiming);
+  if(!maintenanceFallback)return result;
+  // The established helper acquires and rereads under its own exclusive
+  // lock. Do not nest locks or cache an audit snapshot between these calls.
+  staffProjectBaseViews_(cfg,book,true,false);
+  return staffLock_(function(){
+    if(!staffNfcEnabled_(cfg)||!staffCanWrite_(cfg))throw Error('NFC_DISABLED');
+    return staffNfcEnsureShift_(cfg,book,row);
+  },cfg._clockTiming);
+}
+function staffNfcEnsureShift_(cfg,book,row){
     if(['enabled','drain'].indexOf(cfg.p.getProperty('STAFF_SHIFT_ENABLED'))<0)return;
     var headers=['員工ID','日期','類型','當日班別','原申請編號'],sheet=book.getSheetByName('V2_每日班別');
     if(!sheet){sheet=book.insertSheet('V2_每日班別');sheet.getRange(1,1,1,5).setValues([headers]);}
     if(sheet.getLastColumn()!==5||JSON.stringify(sheet.getRange(1,1,1,5).getValues()[0])!==JSON.stringify(headers)||!['STANDARD','EARLY'].includes(row.shiftCode))throw Error('NFC_SHIFT_SCHEMA_INVALID');
-    var existingShift=sheet.getLastRow()>1?sheet.getRange(2,5,sheet.getLastRow()-1,1).createTextFinder(id).matchEntireCell(true).matchCase(true).findAll():[];
+    var existingShift=sheet.getLastRow()>1?sheet.getRange(2,5,sheet.getLastRow()-1,1).createTextFinder(row.requestId).matchEntireCell(true).matchCase(true).findAll():[];
     if(existingShift.length>1)throw Error('NFC_SHIFT_DUPLICATE');
     var expected=[row.employeeId,row.date,row.type,row.shiftCode,row.requestId];
     function same(values){return String(values[0])===expected[0]&&(values[1] instanceof Date?Utilities.formatDate(values[1],'Asia/Taipei','yyyy-MM-dd'):String(values[1]).replaceAll('/','-'))===expected[1]&&values.slice(2).every(function(value,i){return String(value)===String(expected[i+2]);});}
     if(existingShift.length){if(!same(sheet.getRange(existingShift[0].getRow(),1,1,5).getValues()[0]))throw Error('NFC_SHIFT_CONFLICT');return;}
     var index=sheet.getLastRow()+1;sheet.getRange(index,1,1,5).setValues([expected]);SpreadsheetApp.flush();
     if(!same(sheet.getRange(index,1,1,5).getValues()[0]))throw Error('NFC_SHIFT_READBACK_UNKNOWN');
-  },cfg._clockTiming);
 }
+
