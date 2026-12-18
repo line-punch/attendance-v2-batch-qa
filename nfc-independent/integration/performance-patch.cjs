@@ -5,6 +5,9 @@ function patch(source){
  const create="if(!write||!staffCanWrite_(cfg))throw Error('STAFF_WRITE_DISABLED');";
  if(source.split(create).length!==2)throw Error('PERFORMANCE_WRITE_CONTRACT_CHANGED');
  let out=source.replace(needle,'return fn({originals:read,nfcOriginals:function(){return staffNfcOriginalRows_(cfg,sh);},list:').replace(create,create+'\n   if(cfg._nfcScopedRead)staffNfcAssertReadDay_(cfg);');
+ const header="var sh=staffSheet_(book,'V2_正常打卡',['REQUEST_ID','ROW_JSON','UTC_TIME']);\n if(cfg._clockRequestMemo)cfg._clockNormalSheet=sh;\n function run(write,fn){var execute=function(){";
+ if(out.split(header).length!==2)throw Error('PERFORMANCE_NORMAL_HEADER_CONTRACT_CHANGED');
+ out=out.replace(header,"var sh;\n function run(write,fn){var execute=function(){\n  sh=staffSheet_(book,'V2_正常打卡',['REQUEST_ID','ROW_JSON','UTC_TIME']);\n  if(cfg._clockRequestMemo)cfg._clockNormalSheet=sh;");
  const lock='function staffLock_(fn,timing){';
  if(out.split(lock).length!==2)throw Error('PERFORMANCE_LOCK_CONTRACT_CHANGED');
  out=out.replace(lock,lock+"if(timing&&timing._nfcExclusiveLease===true)return fn();");

@@ -1,8 +1,8 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const {cloud}=require('./build-regression-cloud.cjs');
-function build({round=3}={}){
- if(![1,2,3].includes(round))throw Error("ROUND_INVALID");
+function build({round=4}={}){
+ if(![1,2,3,4].includes(round))throw Error("ROUND_INVALID");
  const template=cloud();
  const start=template.indexOf('var result=(function(Date){');
  const tail=template.indexOf('function runNfcFormalCloudSmoke_(){');
@@ -39,7 +39,7 @@ function build({round=3}={}){
   var n=input.caseNumber,counter=10+n*2,g1=claim(A,counter),g2=n===1?claim(B,counter+1):g1;
   function envelope(who,grant){return {kind:'NFC',employeeId:who,grantId:grant,requestId:'V2_NFC_'+Utilities.getUuid().replace(/-/g,'')};}
   var first=envelope(A,g1),second=n===1?envelope(B,g2):envelope(A,g1);
-  if(n===2)second=Object.assign({},first);if(n===4)second={kind:'GPS',employeeId:A,requestId:'V2_GPS_'+Utilities.getUuid().replace(/-/g,'')};
+  if(n===2)second=Object.assign({},first);if(n===4||n===5)second={kind:'GPS',employeeId:n===5?B:A,requestId:'V2_GPS_'+Utilities.getUuid().replace(/-/g,'')};
   return {requests:[first,second],date:new Date(Date.now()+8*3600000).toISOString().slice(0,10)};
  }
  if(input.mode==='SUBMIT'){
@@ -49,13 +49,14 @@ function build({round=3}={}){
  if(input.mode==='VERIFY'){
   var date=input.date,normal=smokeBook.getSheetByName('V2_正常打卡').getDataRange().getValues().slice(1).map(function(r){return JSON.parse(r[1]);}).filter(function(r){return r.date===date;});
   var view=smokeBook.getSheetByName('打卡紀錄').getDataRange().getValues().slice(1).filter(function(r){return (r[1] instanceof Date?Utilities.formatDate(r[1],'Asia/Taipei','yyyy-MM-dd'):String(r[1]).replaceAll('/','-'))===date;});
-  var expected=input.caseNumber===1?2:1,results=input.results,ok=results.filter(function(r){return r.reply.ok;});
+  var expected=[1,5].indexOf(input.caseNumber)>=0?2:1,results=input.results,ok=results.filter(function(r){return r.reply.ok;});
   check('normal-count',normal.length===expected);check('view-count',view.length===expected);check('unique-original',new Set(normal.map(function(r){return r.requestId;})).size===normal.length);
   check('correct-employees',normal.every(function(r){return r.type==='上班'&&[A,B].indexOf(r.employeeId)>=0;})&&new Set(normal.map(function(r){return r.employeeId;})).size===expected);
   if(input.caseNumber===1)check('both-saved',ok.length===2&&!results.some(function(r){return r.reply.duplicate;}));
   if(input.caseNumber===2)check('same-id-idempotent',ok.length===2&&results.filter(function(r){return r.reply.duplicate;}).length===1);
   if(input.caseNumber===3)check('one-grant-once',ok.length===1&&results.some(function(r){return r.reply.code==='SCAN_REQUIRED';}));
   if(input.caseNumber===4)check('gps-nfc-single-winner',ok.length===1&&results.some(function(r){return ['CLOCK_ORDER_INVALID','CLOCK_ALREADY_STARTED','SAME_MINUTE'].indexOf(r.reply.code)>=0;}));
+  if(input.caseNumber===5)check('mixed-employees-both-saved',ok.length===2&&new Set(normal.map(function(r){return r.source;})).size===2);
   return {passed:true,checks:checks,normalRows:normal.length,viewRows:view.length,sources:normal.map(function(r){return r.source;})};
  }
  throw Error('MODE_INVALID');
@@ -64,7 +65,8 @@ function build({round=3}={}){
  const runtime=fs.readFileSync(path.join(__dirname,'parallel-cloud-runtime.js'),'utf8');
  let out=context+'\n'+runtime;
  out=out.replace("catch (error) {if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));","catch (error) {trace.push({error:String(error.message),code:error.code||''});if(!error.code)console.log('CLOUD_SMOKE_SERVICE '+String(error.message));");
- if(round>1){out=out.replaceAll('NFC_PARALLEL_20261218','NFC_PARALLEL'+round+'_20261218').replaceAll('PARALLEL_DEVICE_','PARALLEL'+round+'_DEVICE_').replaceAll('2026-12-20T01:30:00Z',round===2?'2026-12-24T01:30:00Z':'2026-12-28T01:30:00Z').replace('counter=10+n*2','counter='+String(10+(round-1)*20)+'+n*2').replace("String(i+8).repeat(32)",JSON.stringify(round===2?'b'.repeat(30):'c'.repeat(30))+"+String(i+1).padStart(2,'0')");}
+ if(round>1){out=out.replaceAll('NFC_PARALLEL_20261218','NFC_PARALLEL'+round+'_20261218').replaceAll('PARALLEL_DEVICE_','PARALLEL'+round+'_DEVICE_').replaceAll('2026-12-20T01:30:00Z',round===2?'2026-12-24T01:30:00Z':round===3?'2026-12-28T01:30:00Z':'2027-01-01T01:30:00Z').replace('counter=10+n*2','counter='+String(10+(round-1)*20)+'+n*2').replace("String(i+8).repeat(32)",JSON.stringify(round===2?'b'.repeat(30):round===3?'c'.repeat(30):'d'.repeat(30))+"+String(i+1).padStart(2,'0')");}
+ out=out.replace("catch(_){return {ok:false,code:'UNKNOWN',persisted:null};}","catch(error){trace.push({gpsError:String(error.message)});return {ok:false,code:'UNKNOWN',persisted:null};}");
  new vm.Script(out);return out;
 }
 module.exports={build};

@@ -1700,9 +1700,10 @@ function staffCanWrite_(cfg){
 }
 function staffCheckRow_(row,data){var e=data.bindings.employees.filter(function(x){return x.employeeId===row.employeeId;});if(e.length!==1||!staffCompanyCompatible_(e[0],row)||row.employeeId==='TEST001'||!/^V2_[A-Za-z0-9_-]{8,76}$/.test(row.requestId||'')||/^V2_(OLD|LEGACY)_/.test(row.requestId))throw Error('STAFF_ROW_INVALID');}
 function staffNormal_(cfg,book){
- var sh=staffSheet_(book,'V2_正常打卡',['REQUEST_ID','ROW_JSON','UTC_TIME']);
- if(cfg._clockRequestMemo)cfg._clockNormalSheet=sh;
+ var sh;
  function run(write,fn){var execute=function(){
+  sh=staffSheet_(book,'V2_正常打卡',['REQUEST_ID','ROW_JSON','UTC_TIME']);
+  if(cfg._clockRequestMemo)cfg._clockNormalSheet=sh;
   // Request-local snapshots exist only while this exclusive lock is held.
   var data=null,legacy=null,normal=null;
   function read(){

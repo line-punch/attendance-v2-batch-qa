@@ -5,7 +5,7 @@ function nfcParallelInitOwner(){
  var r=nfcRegressionParallelContext_({mode:'INIT',epoch:Date.parse('2026-12-20T01:30:00Z')});p.setProperty(key,JSON.stringify(r));return r;
 }
 function nfcParallelPrepareOwner(caseNumber){
- nfcParallelOwner_();if(!Number.isInteger(caseNumber)||caseNumber<1||caseNumber>4)throw Error('CASE_INVALID');var p=PropertiesService.getScriptProperties();if(!p.getProperty('NFC_PARALLEL_20261218_INIT'))throw Error('NOT_INITIALIZED');
+ nfcParallelOwner_();if(!Number.isInteger(caseNumber)||caseNumber<1||caseNumber>5)throw Error('CASE_INVALID');var p=PropertiesService.getScriptProperties();if(!p.getProperty('NFC_PARALLEL_20261218_INIT'))throw Error('NOT_INITIALIZED');
  var key='NFC_PARALLEL_20261218_CASE_'+caseNumber,prior=p.getProperty(key);if(prior)return {planId:JSON.parse(prior).id,caseNumber:caseNumber};
  var epoch=Date.parse('2026-12-20T01:30:00Z')+(caseNumber-1)*86400000,prepared=nfcRegressionParallelContext_({mode:'PREPARE',caseNumber:caseNumber,epoch:epoch});
  var plan={id:Utilities.getUuid().replace(/-/g,''),caseNumber:caseNumber,epoch:epoch,date:prepared.date,requests:prepared.requests};p.setProperty('NFC_PARALLEL_20261218_PLAN_'+plan.id,JSON.stringify(plan));p.setProperty(key,JSON.stringify({id:plan.id}));return {planId:plan.id,caseNumber:caseNumber};
@@ -22,9 +22,9 @@ function nfcParallelVerifyOwner(id){
  if(!verified.overlap)throw Error('OVERLAP_NOT_OBSERVED');p.setProperty('NFC_PARALLEL_20261218_RESULT_'+plan.caseNumber,JSON.stringify(verified));return verified;
 }
 function nfcParallelOwnerPage_(){
- nfcParallelOwner_();return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><title>NFC 雲端並行測試</title><style>body{font:20px system-ui;padding:24px;max-width:900px;margin:auto}button{font:inherit;padding:18px;background:#326654;color:white}pre{white-space:pre-wrap;font-size:16px}</style><h1>NFC 雲端並行測試</h1><p>只使用本次建立的合成測試資料，不建立正式出勤。</p><button id="start">執行四組並行測試</button><pre id="result">尚未開始</pre><script>
+ nfcParallelOwner_();return HtmlService.createHtmlOutput(`<!doctype html><meta charset="utf-8"><title>NFC 雲端並行測試</title><style>body{font:20px system-ui;padding:24px;max-width:900px;margin:auto}button{font:inherit;padding:18px;background:#326654;color:white}pre{white-space:pre-wrap;font-size:16px}</style><h1>NFC 雲端並行測試</h1><p>只使用本次建立的合成測試資料，不建立正式出勤。</p><button id="start">執行五組並行測試</button><pre id="result">尚未開始</pre><script>
  const out=document.getElementById('result'),button=document.getElementById('start');
  const rpc=(name,...args)=>new Promise((resolve,reject)=>google.script.run.withSuccessHandler(resolve).withFailureHandler(e=>reject(Error(e.message)))[name](...args));
- button.onclick=async()=>{button.disabled=true;out.textContent='初始化合成測試手機……';try{await rpc('nfcParallelInitOwner');const all=[];for(let n=1;n<=4;n++){out.textContent+='\\n準備第 '+n+' 組';const plan=await rpc('nfcParallelPrepareOwner',n);await Promise.all([rpc('nfcParallelSubmitOwner',plan.planId,0),rpc('nfcParallelSubmitOwner',plan.planId,1)]);const result=await rpc('nfcParallelVerifyOwner',plan.planId);all.push(result);out.textContent+='\\n'+JSON.stringify(result);}out.textContent+='\\n四組全部通過';}catch(e){out.textContent+='\\n未通過：'+e.message;}};
+ button.onclick=async()=>{button.disabled=true;out.textContent='初始化合成測試手機……';try{await rpc('nfcParallelInitOwner');const all=[];for(let n=1;n<=5;n++){out.textContent+='\\n準備第 '+n+' 組';const plan=await rpc('nfcParallelPrepareOwner',n);await Promise.all([rpc('nfcParallelSubmitOwner',plan.planId,0),rpc('nfcParallelSubmitOwner',plan.planId,1)]);const result=await rpc('nfcParallelVerifyOwner',plan.planId);all.push(result);out.textContent+='\\n'+JSON.stringify(result);}out.textContent+='\\n五組全部通過';}catch(e){out.textContent+='\\n未通過：'+e.message;}};
  </script>`).addMetaTag('viewport','width=device-width,initial-scale=1');
 }
