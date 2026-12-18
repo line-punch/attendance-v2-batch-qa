@@ -11,9 +11,12 @@ function build(target,endpoint=''){
  write('config.js',"'use strict';\nwindow.NFC_TEST_ENDPOINT="+JSON.stringify(endpoint)+";\nwindow.NFC_OWNER_URL="+JSON.stringify(endpoint?endpoint+'?nfcSetup=1':'')+";\n");
  let html=read('index.html').replaceAll('20261217-4','20261217-formal1').replace('YC/YT NFC 備援打卡測試','YC/YT NFC 備援打卡').replace('測試版 · 使用測試員工與測試紀錄','正式試用 · 與原出勤紀錄共用').replace('<h2 id="name"></h2><p id="date"></p>','<h2 id="name"></h2><p id="company"></p><p id="date"></p>');
  html=html.replace(/    <details id="admin">[\s\S]*?<\/details>/,'    <section><h2>管理者</h2><a id="ownerLink" class="manager-link" target="_blank" rel="noopener">開啟管理者發碼頁</a></section>');
+ html=html.replace('  <script defer src="config.js','  <script defer src="practice-route.js?v=20261218-practice1"></script>\n  <script defer src="config.js');
+ write('practice-route.js',fs.readFileSync(path.join(root,'practice-route.js'),'utf8'));
+ html=html.replace('app.js?v=20261217-formal1','app.js?v=20261218-route1');
  write('index.html',html);
  write('style.css',read('style.css')+'\na.manager-link{display:block;background:#326654;color:white;border-radius:12px;padding:18px;text-align:center;text-decoration:none;font-size:20px;}\n');
- let app=read('app.js');
+ let app=read('app.js').replace('(async function () {','(async function () {\n  if(window.NFC_REHEARSAL_REDIRECTING===true)return;');
  const start=app.indexOf("  $('generate').addEventListener"),end=app.indexOf('  try {\n    credential = await NfcAuth.load();',start);
  if(start<0||end<0)throw Error('FRONTEND_CONTRACT_CHANGED');
  app=app.slice(0,start)+"  $('ownerLink').href = window.NFC_OWNER_URL || '#';\n"+app.slice(end);

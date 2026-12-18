@@ -17,12 +17,15 @@ function nfcInitializeTest() {
 function nfcConfig_() {
   var props = PropertiesService.getScriptProperties();
   if (props.getProperty('NFC_MODE') !== 'ISOLATED_TEST') throw Error('TEST_MODE_REQUIRED');
+  var tags=JSON.parse(props.getProperty('NFC_TEST_TAGS')||'{}');
+  var until=Number(props.getProperty('NFC_REHEARSAL_UNTIL')||0),now=Date.now();
+  if(tags.CARD01&&tags.CARD01.enabled===false&&until>now&&until<=now+30*60000)tags.CARD01=Object.assign({},tags.CARD01,{enabled:true});
   return {
     environment: 'ISOLATED_TEST',
     adminId: 'NFC_TEST_ADMIN_20261217',
     adminKey: props.getProperty('NFC_ADMIN_KEY'),
     employees: {TEST001: {name: 'NFC測試員工', active: true, company: 'TEST_CO', allowedSites: ['TEST_SITE'], shiftEligible: false}},
-    tags: JSON.parse(props.getProperty('NFC_TEST_TAGS') || '{}')
+    tags: tags
   };
 }
 function nfcHash_(text) {
@@ -99,6 +102,7 @@ function nfcOwnerIssueCode(requestId) {
   return {ok: true, result: {employeeId: 'TEST001', code: code}};
 }
 function doGet(event) {
+  if(event.parameter.rehearsal==='1')return nfcRehearsalOwnerPage_();
   if (event.parameter.setup === 'card1') return nfcCardSetupPage_();
   var channel = String(event.parameter.channel || '');
   if (!/^[a-f0-9]{48}$/.test(channel)) return HtmlService.createHtmlOutput('NFC 測試服務，請從專用打卡頁進入。');

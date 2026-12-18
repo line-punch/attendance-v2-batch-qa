@@ -1,5 +1,6 @@
 'use strict';
 (async function () {
+  if(window.NFC_REHEARSAL_REDIRECTING===true)return;
   const $ = id => document.getElementById(id);
   const messages = {
     AUTH_REQUIRED: '這支手機需要重新登記，請找管理者協助。',
