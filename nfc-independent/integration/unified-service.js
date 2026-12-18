@@ -3,7 +3,7 @@
 var NfcUnifiedService = (function () {
   const idPattern = /^[A-Za-z0-9_-]{16,80}$/;
   const codePattern = /^[a-f0-9]{64}$/i;
-  const signedOperations = ['PROFILE', 'CLAIM', 'PUNCH', 'LOOKUP', 'ISSUE', 'REVOKE', 'DEVICES'];
+  const signedOperations = ['IDENTITY', 'PROFILE', 'CLAIM', 'PUNCH', 'LOOKUP', 'ISSUE', 'REVOKE', 'DEVICES'];
   function fail(code) { const error = Error(code); error.code = code; throw error; }
   function fields(object, names) {
     if (!object || typeof object !== 'object' || Array.isArray(object) || Object.keys(object).some(key => !names.includes(key))) fail('INVALID_INPUT');
@@ -60,7 +60,8 @@ var NfcUnifiedService = (function () {
       fields(request, ['v', 'deviceId', 'requestId', 'operation', 'args', 'issuedAt', 'signature']);
       if (request.v !== 1 || !idPattern.test(request.requestId || '') || !idPattern.test(request.deviceId || '')) fail('INVALID_INPUT');
       if (!Number.isSafeInteger(request.issuedAt) || Math.abs(now() - request.issuedAt) > 90000) fail('REQUEST_EXPIRED');
-      return store.transaction(events => {
+      const transaction = request.operation === 'IDENTITY' && store.identityRead ? store.identityRead : store.transaction;
+      return transaction(events => {
         const state = fold(events), epoch = now(), clock = localTime(epoch);
         let device, employee;
         const admin = request.deviceId === config.adminId;
@@ -84,15 +85,25 @@ var NfcUnifiedService = (function () {
         const previous = state.requests[request.requestId];
         const message = [request.deviceId, request.operation, request.args];
         const fingerprint = crypto.sha256(NfcProtocol.stable(message));
+        let claimProfile = null;
+        function currentProfile() {
+          const rows = store.clocksFor({...employee, employeeId: device.employeeId});
+          const policy = NfcClockPolicy.policy(rows, clock.date, store.hasClockInRequest({...employee, employeeId: device.employeeId}, clock.date));
+          return {employeeId: device.employeeId, name: employee.name, company: employee.company, date: clock.date, allowed: policy.allowed, shiftEligible: !!employee.shiftEligible, todayShift: policy.ins[0]?.shiftCode || null};
+        }
+        function authenticatedReceipt(event) {
+          const value = receipt(event);
+          return event.kind === 'CLAIM' ? {...value, profile: claimProfile || currentProfile()} : value;
+        }
         if (previous) {
           const legacyFingerprint = crypto.sha256(JSON.stringify(message));
           if (previous.owner !== request.deviceId || ![fingerprint, legacyFingerprint].includes(previous.fingerprint)) fail('REQUEST_CONFLICT');
-          return {ok: true, duplicate: true, result: receipt(previous)};
+          return {ok: true, duplicate: true, result: authenticatedReceipt(previous)};
         }
         function append(kind, data) {
           const event = {id: request.requestId, kind, owner: request.deviceId, fingerprint, createdAt: epoch, data};
           store.append(event);
-          return {ok: true, duplicate: false, result: receipt(event)};
+          return {ok: true, duplicate: false, result: authenticatedReceipt(event)};
         }
         const args = request.args;
         switch (request.operation) {
@@ -116,17 +127,19 @@ var NfcUnifiedService = (function () {
             fields(args, ['deviceId']);
             if (!state.devices[args.deviceId]) fail('NOT_FOUND');
             return append('REVOKE', {deviceId: args.deviceId});
+          case 'IDENTITY': {
+            fields(args, []);
+            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, company: employee.company, date: clock.date, allowed: [], shiftEligible: !!employee.shiftEligible, todayShift: null, needsPolicy: true}};
+          }
           case 'PROFILE': {
             fields(args, []);
-            const rows = store.clocksFor({...employee,employeeId:device.employeeId});
-            const current = NfcClockPolicy.policy(rows, clock.date, store.hasClockInRequest({...employee,employeeId:device.employeeId},clock.date));
-            return {ok: true, result: {employeeId: device.employeeId, name: employee.name, company: employee.company, date: clock.date, allowed: current.allowed, shiftEligible: !!employee.shiftEligible, todayShift: current.ins[0]?.shiftCode || null}};
+            return {ok: true, result: currentProfile()};
           }
           case 'LOOKUP': {
             fields(args, ['requestId']);
             const original = state.requests[args.requestId];
             if (!original || original.owner !== request.deviceId) fail('NOT_FOUND');
-            return {ok: true, result: {...receipt(original), eventKind: original.kind}};
+            return {ok: true, result: {...authenticatedReceipt(original), eventKind: original.kind}};
           }
           case 'CLAIM': {
             fields(args, ['tagId', 'e', 'c']);
@@ -138,6 +151,7 @@ var NfcUnifiedService = (function () {
             // moving to a new credential journal must not revive old links.
             const floor = Number.isInteger(tag.replayFloor) ? tag.replayFloor : -1;
             if (verified.counter <= Math.max(state.counters[args.tagId] ?? -1, floor)) fail('TAG_REPLAY');
+            claimProfile = currentProfile();
             return append('CLAIM', {deviceId: request.deviceId, tagId: args.tagId, counter: verified.counter, siteCode:site.siteCode, siteName:site.siteName, company:employee.company, date: clock.date, expiresAt: epoch + 120000});
           }
           case 'PUNCH': {

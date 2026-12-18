@@ -1,0 +1,561 @@
+{
+  "baseline": {
+    "viewSHA256": "2C24B94347BCDBAC11EC8C30E5739A632CC3146C1DA139A538838ABC17F3FE26",
+    "environment": "SYNTHETIC_NATIVE_SHEETS_COPY",
+    "checks": [
+      "prepare-keeps-feature-off",
+      "owner-code-1",
+      "native-enroll-1",
+      "owner-code-2",
+      "native-enroll-2",
+      "native-profile-open-0",
+      "native-profile-open-1",
+      "native-profile-open-2",
+      "native-gps-上班",
+      "native-claim-1",
+      "gps-in-nfc-out",
+      "native-original-view-current",
+      "native-claim-2",
+      "nfc-in-other-company",
+      "shared-card-own-company",
+      "native-gps-下班",
+      "four-original-view-rows",
+      "both-sources-in-original-layout",
+      "nfc-has-no-fake-distance",
+      "native-claim-3",
+      "native-durable-lost-reply",
+      "native-original-lookup",
+      "native-view-repair",
+      "native-same-id-retry",
+      "native-used-grant-rejected",
+      "native-tag-replay-rejected",
+      "typed-target-found",
+      "typed-date-projection",
+      "typed-date-current",
+      "typed-date-no-duplicate",
+      "native-revoke",
+      "native-revoked-phone-denied",
+      "native-no-duplicate-normal-or-view"
+    ],
+    "normalRows": 1205,
+    "viewRows": 1205,
+    "productionWrites": 0,
+    "realEmployeesUsed": false,
+    "gpsAuthenticationMockedForOwnerTest": true,
+    "physicalTagPreviouslyTestedSeparately": true,
+    "variant": "基準",
+    "samples": [
+      {
+        "operation": "ENROLL",
+        "ms": 2636,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "ENROLL",
+        "ms": 2465,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 3385,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 2165,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 1571,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 2982,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 7821,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 3511,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 9692,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 3030,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 2877,
+        "ok": false,
+        "code": "RESULT_UNKNOWN",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 10233,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 8776,
+        "ok": true,
+        "code": "",
+        "duplicate": true,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 1987,
+        "ok": false,
+        "code": "SCAN_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 1378,
+        "ok": false,
+        "code": "TAG_REPLAY",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 8581,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 2224,
+        "ok": false,
+        "code": "AUTH_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      }
+    ],
+    "totalWallMs": 104583,
+    "syntheticHistoryRows": 1200
+  },
+  "candidate1": {
+    "viewSHA256": "2C24B94347BCDBAC11EC8C30E5739A632CC3146C1DA139A538838ABC17F3FE26",
+    "environment": "SYNTHETIC_NATIVE_SHEETS_COPY",
+    "checks": [
+      "prepare-keeps-feature-off",
+      "owner-code-1",
+      "native-enroll-1",
+      "owner-code-2",
+      "native-enroll-2",
+      "native-profile-open-0",
+      "native-profile-open-1",
+      "native-profile-open-2",
+      "native-gps-上班",
+      "native-claim-1",
+      "gps-in-nfc-out",
+      "native-original-view-current",
+      "native-claim-2",
+      "nfc-in-other-company",
+      "shared-card-own-company",
+      "native-gps-下班",
+      "four-original-view-rows",
+      "both-sources-in-original-layout",
+      "nfc-has-no-fake-distance",
+      "native-claim-3",
+      "native-durable-lost-reply",
+      "native-original-lookup",
+      "native-view-repair",
+      "native-same-id-retry",
+      "native-used-grant-rejected",
+      "native-tag-replay-rejected",
+      "typed-target-found",
+      "typed-date-projection",
+      "typed-date-current",
+      "typed-date-no-duplicate",
+      "native-revoke",
+      "native-revoked-phone-denied",
+      "native-no-duplicate-normal-or-view"
+    ],
+    "normalRows": 1205,
+    "viewRows": 1205,
+    "productionWrites": 0,
+    "realEmployeesUsed": false,
+    "gpsAuthenticationMockedForOwnerTest": true,
+    "physicalTagPreviouslyTestedSeparately": true,
+    "variant": "候選",
+    "samples": [
+      {
+        "operation": "ENROLL",
+        "ms": 3242,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "ENROLL",
+        "ms": 2730,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 4726,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 2879,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 3609,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 2990,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 6131,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 2288,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 6315,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 2170,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 4780,
+        "ok": false,
+        "code": "RESULT_UNKNOWN",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 3668,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 2796,
+        "ok": true,
+        "code": "",
+        "duplicate": true,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 1280,
+        "ok": false,
+        "code": "SCAN_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 1696,
+        "ok": false,
+        "code": "TAG_REPLAY",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 3617,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PROFILE",
+        "ms": 2022,
+        "ok": false,
+        "code": "AUTH_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      }
+    ],
+    "totalWallMs": 87319,
+    "syntheticHistoryRows": 1200
+  },
+  "candidate2": {
+    "viewSHA256": "2C24B94347BCDBAC11EC8C30E5739A632CC3146C1DA139A538838ABC17F3FE26",
+    "environment": "SYNTHETIC_NATIVE_SHEETS_COPY",
+    "checks": [
+      "prepare-keeps-feature-off",
+      "owner-code-1",
+      "native-enroll-1",
+      "owner-code-2",
+      "native-enroll-2",
+      "native-profile-open-0",
+      "native-profile-open-1",
+      "native-profile-open-2",
+      "native-gps-上班",
+      "native-claim-1",
+      "gps-in-nfc-out",
+      "native-original-view-current",
+      "native-claim-2",
+      "nfc-in-other-company",
+      "shared-card-own-company",
+      "native-gps-下班",
+      "four-original-view-rows",
+      "both-sources-in-original-layout",
+      "nfc-has-no-fake-distance",
+      "native-claim-3",
+      "native-durable-lost-reply",
+      "native-original-lookup",
+      "native-view-repair",
+      "native-same-id-retry",
+      "native-used-grant-rejected",
+      "native-tag-replay-rejected",
+      "typed-target-found",
+      "typed-date-projection",
+      "typed-date-current",
+      "typed-date-no-duplicate",
+      "native-revoke",
+      "native-revoked-phone-denied",
+      "native-no-duplicate-normal-or-view"
+    ],
+    "normalRows": 1205,
+    "viewRows": 1205,
+    "productionWrites": 0,
+    "realEmployeesUsed": false,
+    "gpsAuthenticationMockedForOwnerTest": true,
+    "physicalTagPreviouslyTestedSeparately": true,
+    "variant": "候選2",
+    "samples": [
+      {
+        "operation": "ENROLL",
+        "ms": 1979,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "ENROLL",
+        "ms": 3054,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "IDENTITY",
+        "ms": 1896,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "IDENTITY",
+        "ms": 1037,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "IDENTITY",
+        "ms": 771,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 4233,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 4138,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 3205,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 5216,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 3209,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 3354,
+        "ok": false,
+        "code": "RESULT_UNKNOWN",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 3362,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 3234,
+        "ok": true,
+        "code": "",
+        "duplicate": true,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "PUNCH",
+        "ms": 1665,
+        "ok": false,
+        "code": "SCAN_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "CLAIM",
+        "ms": 2002,
+        "ok": false,
+        "code": "TAG_REPLAY",
+        "duplicate": false,
+        "projection": ""
+      },
+      {
+        "operation": "LOOKUP",
+        "ms": 4333,
+        "ok": true,
+        "code": "",
+        "duplicate": false,
+        "projection": "CURRENT"
+      },
+      {
+        "operation": "IDENTITY",
+        "ms": 1313,
+        "ok": false,
+        "code": "AUTH_REQUIRED",
+        "duplicate": false,
+        "projection": ""
+      }
+    ],
+    "totalWallMs": 73319,
+    "syntheticHistoryRows": 1200
+  },
+  "method": "Same Apps Script owner session, separate synthetic Sheets, 1200 historical GPS rows, fixed logical clock, real Google Sheets API wall times; not physical NFC/browser end-to-end timing. Candidate 2 reused only the 2 candidate test workbooks created by this task."
+}

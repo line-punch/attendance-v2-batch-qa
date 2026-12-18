@@ -13,7 +13,7 @@ function build(target,endpoint=''){
  html=html.replace(/    <details id="admin">[\s\S]*?<\/details>/,'    <section><h2>管理者</h2><a id="ownerLink" class="manager-link" target="_blank" rel="noopener">開啟管理者發碼頁</a></section>');
  html=html.replace('  <script defer src="config.js','  <script defer src="practice-route.js?v=20261218-practice1"></script>\n  <script defer src="config.js');
  write('practice-route.js',fs.readFileSync(path.join(root,'practice-route.js'),'utf8'));
- html=html.replace('app.js?v=20261217-formal1','app.js?v=20261218-speed-candidate1');
+ html=html.replace('app.js?v=20261217-formal1','app.js?v=20261218-speed-candidate3');
  write('index.html',html);
  write('style.css',read('style.css')+'\na.manager-link{display:block;background:#326654;color:white;border-radius:12px;padding:18px;text-align:center;text-decoration:none;font-size:20px;}\n');
  let app=read('app.js').replace('(async function () {','(async function () {\n  if(window.NFC_REHEARSAL_REDIRECTING===true)return;');
@@ -33,12 +33,11 @@ function build(target,endpoint=''){
  const after="    grant = null; proof = null;\n    if (result.exportProjection !== 'PENDING') pending = null;\n    remember();\n    await refresh();\n    const note = result.exportProjection === 'PENDING' ? '\\n打卡已保存，雲端出勤表顯示待更新。請按下方按鈕查核原單。' : '';\n    show('已保存打卡\\n' + result.date + ' ' + result.time + '　' + (result.type === '返回' ? '中途返回' : result.type) + note);\n    $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';";
  if(!app.includes(before))throw Error('SUCCESS_HANDLER_CONTRACT_CHANGED');app=app.replace(before,after);
  app=app.replaceAll('這支手機的測試登記','這支手機的登記');
- // Show only the durable, validated receipt immediately. Keep the UI busy
- // until the subsequent profile refresh completes, so scans queue safely.
- app=app.replace("    await refresh();\n    const note = result.exportProjection", "    const note = result.exportProjection");
- app=app.replace("    $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';", "    $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';\n    const savedMessage = $('status').textContent;\n    try {if (!(await refresh())) show(savedMessage + '\\n狀態尚未更新，請重新感應後確認。');}\n    catch (_) {show(savedMessage + '\\n狀態尚未更新，請重新感應後確認。');}");
- app=app.replace('  try {\n    credential = await NfcAuth.load();', '  try {\n    rpc = NfcTransport(window.NFC_TEST_ENDPOINT);\n    credential = await NfcAuth.load();');
- app=app.replace("    rpc = NfcTransport(window.NFC_TEST_ENDPOINT);\n    if (credential", "    if (credential");
+ // The candidate client consumes a fresh scan in one signed CLAIM call.
+ // It never sends a PUNCH until the employee chooses a clock action.
+ app=fs.readFileSync(path.join(__dirname,'performance-client.js'),'utf8');
+ html=html.replace('      <button id="scan" disabled>確認這次感應</button>\n','');
+ write('index.html',html);
  new vm.Script(app);write('app.js',app);
 }
 module.exports={build};

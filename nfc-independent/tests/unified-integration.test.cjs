@@ -5,14 +5,14 @@ const hmac=(key,value)=>crypto.createHmac('sha256',Buffer.from(key,'hex')).updat
 const sha=value=>crypto.createHash('sha256').update(value).digest('hex');
 function harness() {
  let epoch=Date.parse('2026-12-17T00:30:00Z'),index=0,locked=false,loseWrite=false,gpsDistance=2;
- const clocks=[],events=[];
+ const clocks=[],events=[];let originalReads=0,policyReads=0;
  const employee={employeeId:'CANDIDATE_A',company:'A',active:true,name:'隔離甲',allowedCodes:['A1'],shiftEligible:false};
  const config={environment:'STAFF_NFC_CANDIDATE',adminId:'CANDIDATE_ADMIN_0001',adminKey,pilotEmployeeIds:['CANDIDATE_A'],employees:{CANDIDATE_A:employee},sites:[{code:'A1',name:'新莊 A',company:'A'},{code:'B1',name:'新莊 B',company:'B'}],tags:{CARD01:{enabled:true,profile:'PICC_ENCRYPTED_EMPTY_MAC',uid,metaKey,readKey,siteCodes:['A1','B1']}}};
  const sandbox=vm.createContext({sjcl:{cipher:{},exception:{invalid:Error}},module:{exports:{}},staffCompanyCompatible_:(a,b)=>a.company===b.company,
   V2StaffTables:{nearest:()=>({code:'A1',name:'新莊 A',distance:gpsDistance,radius:50})},V2StaffAccess:{compile:()=>({staff:sub=>sub==='U'+'1'.repeat(32)?employee:null})},V2StaffCore:{months:()=>['2026-12','2026-11','2026-10']}});
  for(const name of ['protocol.js','server/vendor/aes.js','server/crypto.js','server/clock-policy.js','integration/shared-sites.js','integration/record-evidence.js','integration/shared-store.js','integration/unified-service.js','integration/clock-compat.fixture.cjs'])vm.runInContext(fs.readFileSync(path.join(root,name),'utf8'),sandbox);
  const clone=x=>JSON.parse(JSON.stringify(x));
- const tx={originals:()=>clone(clocks),list:()=>clone(clocks),sequenceList:(e,rows)=>rows,hasClockInRequest:()=>false,create(row){assert.equal(locked,true);clocks.push(clone(row));if(loseWrite){loseWrite=false;throw Error('READBACK_LOST');}}};
+ const tx={originals:()=>{originalReads++;return clone(clocks);},list:()=>{policyReads++;return clone(clocks);},sequenceList:(e,rows)=>rows,hasClockInRequest:()=>false,create(row){assert.equal(locked,true);clocks.push(clone(row));if(loseWrite){loseWrite=false;throw Error('READBACK_LOST');}}};
  const normalStore={transaction(fn){assert.equal(locked,false);locked=true;try{return fn(tx);}finally{locked=false;}},read:fn=>fn(tx)};
  const journal={read:()=>clone(events),append(event){assert.equal(locked,true);events.push(clone(event));}};
  const store=sandbox.NfcSharedStore.create({normalStore,journal,companyCompatible:(a,b)=>a.company===b.company});
@@ -25,7 +25,7 @@ function harness() {
  function claim(counter){const reply=call('CLAIM',proof(counter));assert.equal(reply.ok,true,reply.code);return reply.result.grantId;}
  function punch(type,grantId,id){return call('PUNCH',{type,grantId,expectedDate:now().date},{id});}
  function gpsClock(type,id){return gps.handle({operation:'GPS_CLOCK',credential:'fixture-token',args:{type,requestId:id||'V2_GPS_'+String(++index).padStart(16,'0'),capturedAt:epoch,lat:0,lng:0,accuracy:1,expectedDate:now().date}});}
- return {call,enroll,claim,punch,gpsClock,gps,clocks,events,store,employee,config,sandbox,proof,advance:ms=>epoch+=ms,loseWrite:()=>loseWrite=true,setDistance:value=>gpsDistance=value};
+ return {stats:()=>({originalReads,policyReads}),call,enroll,claim,punch,gpsClock,gps,clocks,events,store,employee,config,sandbox,proof,advance:ms=>epoch+=ms,loseWrite:()=>loseWrite=true,setDistance:value=>gpsDistance=value};
 }
 test('GPS clock-in and physical-crypto NFC clock-out share the original clock sequence and one ledger',()=>{
  const h=harness();h.enroll();assert.equal(h.gpsClock('上班').ok,true);h.advance(60000);const grant=h.claim(1);
@@ -66,4 +66,18 @@ test('cutover replay floor keeps old test responses unusable in a fresh formal j
  assert.equal(h.call('CLAIM',h.proof(9)).code,'TAG_REPLAY');
  assert.equal(h.call('CLAIM',h.proof(11)).ok,true);
  assert.equal(h.call('PROFILE').result.company,'A');
+});
+
+test('identity reads no attendance, exposes no enabled punch and respects live revocation',()=>{
+ const h=harness();h.enroll();const before=h.stats(),rows=h.clocks.length,events=h.events.length;
+ const identity=h.call('IDENTITY');assert.equal(identity.ok,true);assert.equal(identity.result.name,'隔離甲');
+ assert.equal(identity.result.allowed.length,0);assert.equal(identity.result.needsPolicy,true);assert.deepEqual(h.stats(),before);
+ assert.equal(h.clocks.length,rows);assert.equal(h.events.length,events);
+ assert.equal(h.call('REVOKE',{deviceId}).ok,true);assert.equal(h.call('IDENTITY').code,'AUTH_REQUIRED');
+});
+test('claim returns current clock policy and recovers the same grant with a fresh policy on lookup',()=>{
+ const h=harness();h.enroll();const claim=h.call('CLAIM',h.proof(1));assert.equal(claim.ok,true);
+ assert.ok(claim.result.profile.allowed.includes('上班'));
+ const lookup=h.call('LOOKUP',{requestId:h.events.find(e=>e.kind==='CLAIM').id});assert.equal(lookup.result.grantId,claim.result.grantId);
+ assert.ok(lookup.result.profile.allowed.includes('上班'));assert.ok(h.stats().originalReads>0);assert.ok(h.stats().policyReads>0);
 });

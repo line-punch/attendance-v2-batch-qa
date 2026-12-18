@@ -7,6 +7,16 @@ var NfcSharedStore = (function () {
     let active = null, savedEvents = null;
     function requireActive() {if (!active) throw Error('LOCK_REQUIRED'); return active;}
     return {
+      // Identity carries no attendance permissions or usable grant. Read only
+      // the current credential journal; every CLAIM/PUNCH still takes the lock
+      // and reconstructs every NFC original before checking replay/sequence.
+      identityRead(callback) {
+        return normalStore.read(() => {
+          const events = journal.read();
+          if (events.some(event => event.kind === 'PUNCH' || event.kind === 'TEST_BASELINE')) throw Error('NFC_JOURNAL_INVALID');
+          return callback(events);
+        });
+      },
       transaction(callback) {
         if (active) throw Error('NESTED_TRANSACTION');
         return normalStore.transaction(tx => {
