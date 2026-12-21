@@ -5,7 +5,7 @@ window.NfcAuth = (function () {
   const random = size => hex(crypto.getRandomValues(new Uint8Array(size)));
   async function database() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open('yc-nfc-rehearsal-v1', 1);
+      const request = indexedDB.open('yc-nfc-speed-rehearsal-v1', 1);
       request.onupgradeneeded = () => request.result.createObjectStore('credentials');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(Error('無法保存手機登記資料，請使用一般瀏覽模式。'));

@@ -1,6 +1,6 @@
 'use strict';
 window.NfcTransport = function (endpoint) {
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)) throw Error('測試服務尚未設定。');
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(endpoint)) throw Error('NFC 備援尚未開放，請洽管理者。');
   const channel = NfcAuth.random(24), pending = new Map();
   let bridge, bridgeOrigin;
   const frame = document.createElement('iframe');
@@ -14,6 +14,7 @@ window.NfcTransport = function (endpoint) {
         bridge = event.source;
         bridgeOrigin = event.origin;
         clearTimeout(timer);
+        window.NfcSpeedTiming?.mark('服務連線完成');
         resolve();
       }
       if (event.source !== bridge || event.origin !== bridgeOrigin || event.data.kind !== 'NFC_REPLY') return;
@@ -26,7 +27,7 @@ window.NfcTransport = function (endpoint) {
   });
   // A new phone can spend longer than the connection timeout on enrollment.
   ready.catch(() => {});
-  frame.src = endpoint + '?channel=' + channel;
+  frame.src = endpoint + '?speedBridge=1&channel=' + channel;
   document.body.append(frame);
   return async function (request) {
     await ready;
