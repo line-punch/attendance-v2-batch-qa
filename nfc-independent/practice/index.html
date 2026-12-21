@@ -6,21 +6,21 @@
   <meta name="referrer" content="no-referrer">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
   <title>YC/YT NFC 獨立演練</title>
-  <link rel="stylesheet" href="style.css?v=20261221-speedtest1">
-  <script defer src="../practice-route.js?v=20261221-speedtest1"></script>
-  <script defer src="config.js?v=20261221-speedtest1"></script>
-  <script defer src="protocol.js?v=20261221-speedtest1"></script>
-  <script defer src="auth.js?v=20261221-speedtest1"></script>
-  <script defer src="transport.js?v=20261221-speedtest1"></script>
-  <script defer src="timing.js?v=20261221-speedtest1"></script>
-  <script defer src="app.js?v=20261221-speedtest1"></script>
+  <link rel="stylesheet" href="style.css?v=20261221-speedtest2">
+  <script defer src="../practice-route.js?v=20261221-speedtest2"></script>
+  <script defer src="config.js?v=20261221-speedtest2"></script>
+  <script defer src="protocol.js?v=20261221-speedtest2"></script>
+  <script defer src="auth.js?v=20261221-speedtest2"></script>
+  <script defer src="transport.js?v=20261221-speedtest2"></script>
+  <script defer src="timing.js?v=20261221-speedtest2"></script>
+  <script defer src="app.js?v=20261221-speedtest2"></script>
 </head>
 <body>
   <main>
     <header><p>YC/YT 員工系統</p><h1>NFC 加速副本測試</h1><p class="notice">獨立演練 · 不會寫入正式出勤</p></header>
     <section id="practiceGate"><h2>開始一次完整演練</h2><p>先開始演練，再登記測試身分。同一個 Safari 重新感應公司貼紙時，會在 20 分鐘內轉回這個測試頁。正式手機登記保留。</p><button id="startPractice">開始加速測試（20 分鐘）</button></section>
     <section class="practice-actions"><p>測試姓名必須是「NFC加速測試員工」。按下班後會真的保存測試紀錄，正式出勤不受影響。上班與下班請跨過下一個分鐘，且每次重新感應。</p><button id="exitPractice">結束演練，回正式版</button></section>
-    <section class="notice"><p>驗收目標：點開 NFC 通知後，10 秒內可選打卡類型。開頁不會自動打卡。</p><p id="speedGoal">請實際感應後計時。</p><details><summary>查看本頁計時</summary><pre id="speedTimings"></pre><p>本頁計時不含原入口轉頁前的等待；驗收請從點開 NFC 通知開始自行計時。</p></details></section>
+    <section class="notice"><p>驗收目標：點開 NFC 通知後，10 秒內可選打卡類型。開頁不會自動打卡。</p><p id="speedGoal">請實際感應後計時。</p><p id="saveGoal">第二段：按打卡後，才開始計算保存等待。</p><button id="copyTimings" type="button">複製計時摘要</button><details><summary>查看本頁計時</summary><pre id="speedTimings"></pre><p>本頁計時不含原入口轉頁前的等待；驗收請從點開 NFC 通知開始自行計時。</p></details></section>
     <p id="status" role="status" aria-live="polite">正在開啟……</p>
     <section id="enroll" hidden>
       <h2>登記這支手機</h2>

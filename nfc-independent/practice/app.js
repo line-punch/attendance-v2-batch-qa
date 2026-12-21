@@ -88,10 +88,13 @@
   }
   async function call(operation, args, requestId, identity = credential) {
     if (!rpc) throw Error('測試服務尚未設定。');
-    window.NfcSpeedTiming?.mark(operation+'送出');
-    const reply=await rpc(await NfcAuth.signed(identity, operation, args, requestId));
-    window.NfcSpeedTiming?.mark(operation+'回覆',reply?.testTiming?.serverMs);
-    return reply;
+    window.NfcSpeedTiming?.request(operation);
+    try {
+      const reply=await rpc(await NfcAuth.signed(identity, operation, args, requestId));
+      window.NfcSpeedTiming?.reply(operation,reply?.testTiming);
+      if(operation==='PUNCH'&&!reply?.ok)window.NfcSpeedTiming?.unresolved();
+      return reply;
+    } catch(error) {if(operation==='PUNCH')window.NfcSpeedTiming?.unresolved();throw error;}
   }
   async function refresh() {
     const result = await call(grant ? 'PROFILE' : 'IDENTITY', {});
@@ -122,15 +125,16 @@
     if (!result?.requestId || result.requestId !== pending?.requestId || result.employeeId !== profile?.employeeId || result.source !== 'NFC') {
       show('回覆仍待確認，請查原本那一筆。'); return;
     }
+    window.NfcSpeedTiming?.saved(result.exportProjection);
     grant = null; proof = null;
     if (result.exportProjection !== 'PENDING') pending = null;
     remember();
     const note = result.exportProjection === 'PENDING' ? '\n打卡已保存，雲端出勤表顯示待更新。請按下方按鈕查核原單。' : '';
     show('已保存測試打卡\n' + result.date + ' ' + result.time + '　' + (result.type === '返回' ? '中途返回' : result.type) + note);
     $('lookup').textContent = result.exportProjection === 'PENDING' ? '查核原單並更新出勤表' : '查核原本那一筆';
-    const savedMessage = $('status').textContent;
-    try {if (!(await refresh())) show(savedMessage + '\n狀態尚未更新，請重新感應後確認。');}
-    catch (_) {show(savedMessage + '\n狀態尚未更新，請重新感應後確認。');}
+    // The verified PUNCH/LOOKUP receipt is already authoritative. A consumed
+    // grant cannot enable another punch. The next scan performs fresh CLAIM
+    // authentication and policy checks; no second IDENTITY request is needed.
   }
   $('register').addEventListener('click', () => operation(async () => {
     const code = $('code').value.trim();
@@ -177,6 +181,7 @@
     const args = {grantId: grant.grantId, type: button.dataset.type, expectedDate: profile.date};
     if (profile.shiftEligible && $('shift').value) args.shiftCode = $('shift').value;
     if (profile.shiftEligible && !args.shiftCode) throw Error(messages.SHIFT_REQUIRED);
+    window.NfcSpeedTiming?.punchBegin();
     pending = {requestId: 'V2_NFC_' + NfcAuth.random(16), operation: 'PUNCH', args}; remember();
     show('正在確認打卡，請稍候……');
     const result = await call('PUNCH', args, pending.requestId);
