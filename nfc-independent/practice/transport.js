@@ -33,7 +33,7 @@ window.NfcTransport = function (endpoint) {
     await ready;
     return new Promise((resolve, reject) => {
       const id = NfcAuth.random(16);
-      const timer = setTimeout(() => {pending.delete(id); reject(Error('服務回覆逾時，請查核原本那一筆。'));}, 30000);
+      const timer = setTimeout(() => {pending.delete(id); reject(Error('服務回覆逾時，請查核原本那一筆。'));}, 85000);
       pending.set(id, {resolve, timer});
       bridge.postMessage({kind: 'NFC_CALL', channel, id, request}, bridgeOrigin);
     });

@@ -183,7 +183,7 @@
     if (profile.shiftEligible && !args.shiftCode) throw Error(messages.SHIFT_REQUIRED);
     window.NfcSpeedTiming?.punchBegin();
     pending = {requestId: 'V2_NFC_' + NfcAuth.random(16), operation: 'PUNCH', args}; remember();
-    show('正在確認打卡，請稍候……');
+    show('正在確認打卡；多人同時使用時請稍候，完成前不要關閉頁面或重複按鈕。');
     const result = await call('PUNCH', args, pending.requestId);
     if (result.ok) await success(result.result);
     else if (['RESULT_UNKNOWN', 'SERVICE_UNAVAILABLE'].includes(result.code)) show(errorMessage(result));
