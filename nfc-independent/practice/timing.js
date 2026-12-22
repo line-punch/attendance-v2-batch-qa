@@ -24,6 +24,6 @@ window.NfcSpeedTiming=(function(){
  function punchBegin(){punchAt=now();if(node('saveGoal'))node('saveGoal').textContent='第二段：正在等待可核對的保存回覆……';}
  function saved(projection){if(!node('saveGoal'))return;node('saveGoal').textContent=punchAt===null?'原單已核對；本頁沒有原按鈕的起始計時。':'第二段：按打卡至保存回覆已核對 '+seconds(Math.max(0,now()-punchAt))+'。';if(projection==='PENDING')node('saveGoal').textContent+='原單已保存，雲端顯示仍待更新。';punchAt=null;}
  function unresolved(){if(node('saveGoal'))node('saveGoal').textContent='第二段：尚未收到可核對的保存回覆，請依提示查核原單。';}
- function setupCopy(){const button=node('copyTimings');if(!button)return;button.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(['NFC副本計時 20261222-queue1',node('speedGoal')?.textContent||'',node('saveGoal')?.textContent||'',...marks].join('\n'));button.textContent='計時摘要已複製';}catch(_){button.textContent='無法複製，請截圖計時明細';}});}
+ function setupCopy(){const button=node('copyTimings');if(!button)return;button.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(['NFC副本計時 20261222-direct1',node('speedGoal')?.textContent||'',node('saveGoal')?.textContent||'',...marks].join('\n'));button.textContent='計時摘要已複製';}catch(_){button.textContent='無法複製，請截圖計時明細';}});}
  setupCopy();return {scan,begin,mark,ready,request,reply,punchBegin,saved,unresolved};
 })();
