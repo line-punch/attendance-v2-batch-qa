@@ -15,7 +15,7 @@ window.NfcTransport = function (endpoint) {
       window.NfcSpeedTiming?.mark('服務連線完成'); resolveReady();
     }
     if (event.source !== bridge || event.origin !== bridgeOrigin || event.data.kind !== 'NFC_REPLY') return;
-    finish(event.data.id, event.data.result);
+    finish(event.data.id, event.data.result, 'bridge');
   });
   function startBridge() {
     if (started) return; started = true;
@@ -23,8 +23,9 @@ window.NfcTransport = function (endpoint) {
     frame.src = endpoint + '?speedBridge=1&channel=' + channel;
     document.body.append(frame);
   }
-  function finish(id, result) {
+  function finish(id, result, route) {
     const waiter = pending.get(id); if (!waiter) return;
+    if (waiter.operation === 'CLAIM') window.NfcSpeedTiming?.mark(route === 'direct' ? 'CLAIM回覆來源：直連' : 'CLAIM回覆來源：橋接');
     pending.delete(id); clearTimeout(waiter.timer); waiter.resolve(result);
     // Attendance is already durably saved and read back. Copying the separate
     // CLAIM log can finish afterwards; the ticket permits only that fixed task.
@@ -35,22 +36,30 @@ window.NfcTransport = function (endpoint) {
   }
   async function viaBridge(id, request) {
     startBridge(); await ready;
-    if (pending.has(id)) bridge.postMessage({kind: 'NFC_CALL', channel, id, request}, bridgeOrigin);
+    if (pending.has(id)) {
+      if (request?.operation === 'CLAIM') window.NfcSpeedTiming?.mark('CLAIM橋接送出');
+      bridge.postMessage({kind: 'NFC_CALL', channel, id, request}, bridgeOrigin);
+    }
   }
   return function (request) {
     const direct = directAllowed && typeof fetch === 'function' && request?.operation === 'CLAIM';
     const id = NfcAuth.random(16);
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {pending.delete(id); reject(Error('服務回覆逾時，請查核原本那一筆。'));}, 85000);
-      pending.set(id, {resolve, reject, timer});
+      pending.set(id, {resolve, reject, timer, operation:request?.operation});
       if (direct) {
         // Signed payload and proof stay in the POST body. Network fallback
         // resends the exact original request, never creates another request ID.
         const body = new URLSearchParams({speedJson:'1', channel, id, request:JSON.stringify(request)});
+        window.NfcSpeedTiming?.mark('CLAIM直連送出');
         fetch(endpoint, {method:'POST', body, credentials:'omit', redirect:'follow'})
-          .then(response => {if (!response.ok) throw Error('HTTP'); return response.json();})
-          .then(data => {if (data?.kind !== 'NFC_JSON_REPLY' || data.channel !== channel || data.id !== id || !data.result || typeof data.result.ok !== 'boolean') throw Error('INVALID_REPLY'); finish(id, data.result);})
-          .catch(() => {directAllowed = false; return viaBridge(id, request).catch(error => {const p=pending.get(id);if(p){pending.delete(id);clearTimeout(p.timer);p.reject(error);}});});
+          .then(response => {window.NfcSpeedTiming?.mark('CLAIM直連HTTP回覆');if (!response.ok) throw Error('HTTP'); return response.json();})
+          .then(data => {if (data?.kind !== 'NFC_JSON_REPLY' || data.channel !== channel || data.id !== id || !data.result || typeof data.result.ok !== 'boolean') throw Error('INVALID_REPLY'); finish(id, data.result, 'direct');})
+          .catch(error => {
+            const reason = error?.message === 'HTTP' ? 'HTTP未成功' : error?.message === 'INVALID_REPLY' ? '回覆格式不符' : error?.name === 'SyntaxError' ? 'JSON解析未成功' : '連線或瀏覽器錯誤，原因待查';
+            window.NfcSpeedTiming?.mark('CLAIM改用橋接：' + reason);
+            directAllowed = false; return viaBridge(id, request).catch(error => {const p=pending.get(id);if(p){pending.delete(id);clearTimeout(p.timer);p.reject(error);}});
+          });
         startBridge();
       } else viaBridge(id, request).catch(error => {const p=pending.get(id);if(p){pending.delete(id);clearTimeout(p.timer);p.reject(error);}});
     });
