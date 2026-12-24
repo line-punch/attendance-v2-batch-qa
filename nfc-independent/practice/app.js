@@ -3,6 +3,13 @@
   if(window.NFC_REHEARSAL_REDIRECTING===true)return;
   document.getElementById('exitPractice').addEventListener('click',()=>{NfcRehearsal.clear();location.replace('../');});
   document.getElementById('startPractice').addEventListener('click',()=>{try{NfcRehearsal.start();location.reload();}catch(error){document.getElementById('status').textContent=error.message;}});
+  const round2Key='yc-nfc-speed-round2-enroll-until';
+  document.getElementById('nextTest').addEventListener('click',()=>{
+    try {
+      if(sessionStorage.getItem('yc-nfc-speed-rehearsal-pending'))throw Error('請先查核上一筆測試結果，再切換測試身分。');
+      NfcRehearsal.start();localStorage.setItem(round2Key,String(Date.now()+20*60000));location.reload();
+    } catch(error) {document.getElementById('status').textContent=error.message;}
+  });
   const rehearsal=NfcRehearsal.active();
   if(!rehearsal){document.getElementById('status').textContent='請按「開始加速測試」。這次操作只進測試副本。';return;}
   document.getElementById('practiceGate').hidden=true;
@@ -38,7 +45,6 @@
   let rpc, credential, profile, grant, pending, busy = false;
   let enrollment;
   let queuedProof;
-  const round2Key='yc-nfc-speed-round2-enroll-until';
   function readScan() {
     const initial=!window.NFC_SPEED_SCAN_SEEN;window.NFC_SPEED_SCAN_SEEN=true;
     const params = new URLSearchParams(location.hash.slice(1));
@@ -56,7 +62,6 @@
     $('register').disabled = busy || !rpc;
     $('lookup').hidden = !pending;
     $('lookup').disabled = busy;
-    $('nextTest').hidden = !profile || profile.employeeId!=='NFC_SPEED_TESTER' || !grant || profile.allowed.length!==0;
     $('nextTest').disabled = busy || !!pending;
     if (!profile) {for (const button of document.querySelectorAll('.punch')) button.disabled = true; return;}
     $('name').textContent = profile.name;
@@ -140,12 +145,6 @@
     // grant cannot enable another punch. The next scan performs fresh CLAIM
     // authentication and policy checks; no second IDENTITY request is needed.
   }
-  $('nextTest').addEventListener('click',()=>{
-    if(busy||pending||!grant||!profile||profile.employeeId!=='NFC_SPEED_TESTER'||profile.allowed.length!==0)return;
-    localStorage.setItem(round2Key,String(Date.now()+20*60000));
-    credential=null;profile=null;grant=null;proof=null;queuedProof=null;enrollment=null;
-    render();show('請開啟下方演練發碼頁，按「產生第2輪測試設定碼」，複製後回來貼上登記。第1輪紀錄保留。');
-  });
   $('register').addEventListener('click', () => operation(async () => {
     const code = $('code').value.trim();
     document.activeElement?.blur?.();
