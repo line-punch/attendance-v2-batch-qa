@@ -38,6 +38,7 @@
   let rpc, credential, profile, grant, pending, busy = false;
   let enrollment;
   let queuedProof;
+  const round2Key='yc-nfc-speed-round2-enroll-until';
   function readScan() {
     const initial=!window.NFC_SPEED_SCAN_SEEN;window.NFC_SPEED_SCAN_SEEN=true;
     const params = new URLSearchParams(location.hash.slice(1));
@@ -55,6 +56,8 @@
     $('register').disabled = busy || !rpc;
     $('lookup').hidden = !pending;
     $('lookup').disabled = busy;
+    $('nextTest').hidden = !profile || profile.employeeId!=='NFC_SPEED_TESTER' || !grant || profile.allowed.length!==0;
+    $('nextTest').disabled = busy || !!pending;
     if (!profile) {for (const button of document.querySelectorAll('.punch')) button.disabled = true; return;}
     $('name').textContent = profile.name;
     $('company').textContent = profile.company;
@@ -66,6 +69,7 @@
       button.disabled = busy || !grant || !!pending || !profile.allowed.includes(button.dataset.type);
     }
     if([...document.querySelectorAll('.punch')].some(button=>!button.disabled))window.NfcSpeedTiming?.ready();
+    else if(!busy&&grant&&!pending&&profile.allowed.length===0)window.NfcSpeedTiming?.unavailable();
   }
   async function operation(fn) {
     if (busy) return;
@@ -136,6 +140,12 @@
     // grant cannot enable another punch. The next scan performs fresh CLAIM
     // authentication and policy checks; no second IDENTITY request is needed.
   }
+  $('nextTest').addEventListener('click',()=>{
+    if(busy||pending||!grant||!profile||profile.employeeId!=='NFC_SPEED_TESTER'||profile.allowed.length!==0)return;
+    localStorage.setItem(round2Key,String(Date.now()+20*60000));
+    credential=null;profile=null;grant=null;proof=null;queuedProof=null;enrollment=null;
+    render();show('請開啟下方演練發碼頁，按「產生第2輪測試設定碼」，複製後回來貼上登記。第1輪紀錄保留。');
+  });
   $('register').addEventListener('click', () => operation(async () => {
     const code = $('code').value.trim();
     document.activeElement?.blur?.();
@@ -145,6 +155,7 @@
       credential = {deviceId: NfcAuth.random(24), key: await NfcAuth.importKey(keyHex)};
       // Save the non-exportable key before submitting so a lost reply remains recoverable.
       await NfcAuth.save(credential);
+      localStorage.removeItem(round2Key);
       enrollment = {requestId: 'V2_NFC_' + NfcAuth.random(16), args: {code, keyHex}};
     }
     show('正在登記手機……');
@@ -209,13 +220,16 @@
   $('ownerLink').href = window.NFC_OWNER_URL || '#';
   try {
     rpc = NfcTransport(window.NFC_TEST_ENDPOINT);
-    credential = await NfcAuth.load();
+    const round2Until=Number(localStorage.getItem(round2Key)||0),now=Date.now();
+    const choosingRound2=Number.isSafeInteger(round2Until)&&round2Until>now&&round2Until<=now+20*60000;
+    if(!choosingRound2)localStorage.removeItem(round2Key);
+    credential = choosingRound2 ? null : await NfcAuth.load();
     const old = sessionStorage.getItem('yc-nfc-speed-rehearsal-pending');
     if (old) pending = JSON.parse(old);
     if (pending && proof) {queuedProof = {value: proof, receivedAt: Date.now()}; proof = null;}
     if (credential && !pending && proof) await operation(verifyScan);
     else if (credential && await refresh()) show(pending ? '有一筆結果待確認，請先查核。' : '請感應公司 NFC 卡。');
-    else if (!credential) show('請先完成這支手機的登記。');
+    else if (!credential) show(choosingRound2?'請用演練發碼頁的「第2輪測試設定碼」完成登記；第1輪紀錄保留。':'請先完成這支手機的登記。');
   } catch (error) { show(error.message); }
   render();
   document.addEventListener('visibilitychange', () => {
